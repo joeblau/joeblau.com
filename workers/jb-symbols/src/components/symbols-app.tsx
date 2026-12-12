@@ -77,7 +77,7 @@ export function SymbolsApp() {
 							ref={inputRef}
 							value={query}
 							onChange={(e) => setQuery(e.target.value)}
-							placeholder="Search 3,080 trademarks & symbols — try “swan”, “eagle”, “arrow”…"
+							placeholder="Search 3,077 trademarks & symbols — try “swan”, “eagle”, “arrow”…"
 							className="h-11 w-full rounded-lg border border-border bg-card pl-9 pr-9 text-sm outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-foreground/40"
 							autoFocus
 						/>
@@ -166,7 +166,7 @@ export function SymbolsApp() {
 			</main>
 
 			<footer className="mx-auto max-w-6xl px-4 pb-10 pt-4 text-xs text-muted-foreground">
-				3,080 marks from <span className="italic">Trademarks &amp; Symbols</span> (Yasaburo Kuwayama) — Vol 1 Alphabetical &amp; Vol 2 Symbolical. Tagged for search.
+				3,077 marks from <span className="italic">Trademarks &amp; Symbols</span> (Yasaburo Kuwayama) — Vol 1 Alphabetical &amp; Vol 2 Symbolical. Tagged for search.
 			</footer>
 
 			<SymbolDetail symbol={selected} onClose={() => setSelected(null)} onTag={(t) => { setSelected(null); setQuery(t); }} />
