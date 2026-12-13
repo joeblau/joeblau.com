@@ -104,8 +104,8 @@ h1 {
 /* Let short portrait screens scroll before the eight tiles become too small. */
 .phone {
   position: relative;
-  --min-height: min(75svh, 500px);
-  --header-and-actions: clamp(242px, 54vw, 308px);
+  --min-height: min(64svh, 500px);
+  --header-and-actions: clamp(260px, 106px + 48vw, 362px);
   --height: min(160vw, clamp(var(--min-height), 100svh - var(--header-and-actions), 980px));
   height: var(--height);
   aspect-ratio: 12 / 25;
@@ -170,6 +170,12 @@ h1 {
   top: 29%;
 }
 
+.actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: clamp(10px, 2.8vw, 18px);
+}
+
 .download {
   display: flex;
   align-items: center;
@@ -181,11 +187,12 @@ h1 {
   padding: var(--inset) .92em var(--inset) var(--inset);
   border-radius: calc(var(--inset) + var(--icon-size) * .284);
   color: white;
-  font-size: clamp(20px, 5.6vw, 24px);
+  font-size: min(5.35vw, 24px);
   font-weight: 600;
   letter-spacing: -.03em;
   line-height: 1.05;
   text-align: left;
+  white-space: nowrap;
   text-decoration: none;
   background:
     linear-gradient(172deg, #fff3, transparent 43%, #ffffff08 70%, #ffccad24),
@@ -355,22 +362,22 @@ dialog[open] .phone {
   }
 }
 
-@media (max-width: 480px) {
-  .landing main, .actions {
+/* On phones the player controls flank the legal links below both downloads. */
+@media (max-width: 539px) {
+  .landing main {
     width: 100%;
-  }
-
-  .actions {
-    display: grid;
-    justify-items: center;
-    align-items: center;
     position: relative;
   }
 
-  .sound { left: 4vw; }
-  .motion { right: 4vw; }
+  nav {
+    font-size: min(3.7vw, 14px);
+    gap: min(2.5vw, 12px);
+  }
+
+  .sound { left: 3vw; }
+  .motion { right: 3vw; }
   .actions button {
-    bottom: auto;
+    bottom: calc(max(12px, env(safe-area-inset-bottom)) + 3px);
   }
 }
 
@@ -419,7 +426,7 @@ dialog[open] .phone {
   }
 
   .download {
-    font-size: clamp(20px, 1.85vw, 29px);
+    font-size: min(2.9vw, clamp(20px, 1.85vw, 29px));
   }
 
   nav {

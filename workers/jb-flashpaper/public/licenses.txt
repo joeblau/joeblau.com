@@ -119,6 +119,10 @@ https://opengameart.org/content/fireplace-sound-loop
 TestFlight icon from Apple Developer
 https://developer.apple.com/testflight/
 
+Google Play logo from the Google Play Store
+https://play.google.com/store/games
+Google Play and the Google Play logo are trademarks of Google LLC.
+
 Camera previews use sample portraits and scenes from Unsplash.
 https://unsplash.com/license
 

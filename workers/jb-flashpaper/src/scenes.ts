@@ -25,7 +25,7 @@ export function setupScenes(phone: HTMLElement) {
     index = (index + 1) % order.length;
     const image = new Image(660, 1435);
     image.src = `/scenes/${name}.webp`;
-    image.alt = `The Flashpaper camera with ${description} above six groups and two friends.`;
+    image.alt = `Flashpaper frames ${description}. Activity, weather and location controls are on the left. The edit lock sits above text, music and drawing tools on the right. Six groups and two friends appear below.`;
     return image;
   }
 
