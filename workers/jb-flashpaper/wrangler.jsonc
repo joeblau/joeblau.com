@@ -3,7 +3,12 @@
   "name": "jb-flashpaper",
   "account_id": "2b04333c55d653550f69d1c732b92d98",
   "compatibility_date": "2026-09-07",
-  "assets": { "directory": "./dist" },
+  "main": "src/worker.ts",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/og.mp4"]
+  },
   "dev": { "port": 33007, "inspector_port": 33507 },
   "routes": [
     { "pattern": "flashpaper.joeblau.com", "custom_domain": true }

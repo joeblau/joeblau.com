@@ -26,14 +26,18 @@ renders its 80-point gradient behind the controls in each capture. The scenes
 shuffle on each visit.
 Tap the phone to see the current scene full screen. Tap again or press Escape
 to return to the page.
-The motion control pauses both the camera rotation and the embers. The kindling
-loop starts by default. If the browser blocks autoplay, the page retries on
-the first click, tap or keypress unless the visitor has muted it. See
+The motion control pauses both the camera rotation and the embers. The page
+tries to play the kindling loop on load. If the browser blocks autoplay, the
+page retries on the first click, tap or keypress. The speaker shows muted
+until playback starts and whenever the browser suspends audio. See
 `public/licenses.txt` for the media sources.
 
 The 1200 × 630 Open Graph assets are `public/og.jpg` and `public/og.mp4`.
 Both show the phone upright. The eight-second video features four camera
-views and the kindling audio.
+views and the kindling audio. Only the video needs special routing. The Worker
+serves byte ranges so Apple can check the first two bytes before downloading
+the preview. With Wrangler running, check for HTTP 206 and a two-byte body
+using `curl -sS -D - -o /dev/null -r 0-1 http://localhost:33007/og.mp4`.
 
 ## Before publishing
 
