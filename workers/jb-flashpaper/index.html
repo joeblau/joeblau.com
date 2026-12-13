@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#110e0d" />
+    <title>Flashpaper</title>
+    <meta name="description" content="Send photos and videos to friends right from the camera. Tap for a photo or hold for video." />
+    <link rel="canonical" href="https://flashpaper.joeblau.com/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Flashpaper" />
+    <meta property="og:description" content="Send photos and videos to friends right from the camera. Tap for a photo or hold for video." />
+    <meta property="og:url" content="https://flashpaper.joeblau.com/" />
+    <meta property="og:image" content="https://flashpaper.joeblau.com/og.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The Flashpaper camera on iPhone with a view of the Golden Gate Bridge above six groups and two friends." />
+    <meta property="og:video" content="https://flashpaper.joeblau.com/og.mp4" />
+    <meta property="og:video:secure_url" content="https://flashpaper.joeblau.com/og.mp4" />
+    <meta property="og:video:type" content="video/mp4" />
+    <meta property="og:video:width" content="1200" />
+    <meta property="og:video:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="https://flashpaper.joeblau.com/og.jpg" />
+    <link rel="icon" href="/icon.webp" />
+    <link rel="stylesheet" href="/src/style.css" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body class="landing">
+    <canvas aria-hidden="true"></canvas>
+    <main>
+      <header>
+        <h1><img src="/icon.webp" width="84" height="84" alt="" />Flashpaper</h1>
+        <p>Tap to send a photo. Hold to send a video.</p>
+      </header>
+      <div class="phone">
+        <noscript>
+          <img src="/scenes/golden-gate.webp" width="660" height="1435"
+            alt="The Flashpaper camera with the Golden Gate Bridge above six groups and two friends." />
+        </noscript>
+        <span aria-hidden="true"></span>
+        <button type="button" class="expand" hidden aria-haspopup="dialog" aria-label="View phone full screen"></button>
+      </div>
+      <div class="actions">
+        <a class="download" href="https://testflight.apple.com/join/ng2w4S8x">
+          <img src="/testflight.webp" width="44" height="44" alt="" />
+          <span><small>Download on</small>TestFlight</span>
+        </a>
+        <button type="button" class="sound" hidden aria-label="Fire sounds" aria-pressed="true">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+            <path d="M3 9h4l5-4.5V20l-5-5H3z" />
+            <g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round">
+              <path class="silent" d="m16 10 5 5m-5 0 5-5" />
+              <path class="audible" d="M15.5 8.5a5 5 0 0 1 0 7m3-10a9 9 0 0 1 0 13" />
+            </g>
+          </svg>
+        </button>
+        <button type="button" class="motion" hidden aria-label="Pause animation">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor">
+            <path class="pause" d="M7 5h3.5v14H7zm6.5 0H17v14h-3.5z" />
+            <path class="play" d="M7.5 4.5 19 12 7.5 19.5z" />
+          </svg>
+        </button>
+      </div>
+      <nav aria-label="Legal">
+        <a href="/privacy">Privacy Policy</a>
+        <span aria-hidden="true"></span>
+        <a href="/terms">Terms &amp; Conditions</a>
+      </nav>
+    </main>
+    <dialog aria-label="Flashpaper camera preview">
+      <div class="phone"><span aria-hidden="true"></span></div>
+      <button type="button" class="close" aria-label="Close preview" autofocus>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M5 5l14 14M19 5 5 19" />
+        </svg>
+      </button>
+    </dialog>
+  </body>
+</html>

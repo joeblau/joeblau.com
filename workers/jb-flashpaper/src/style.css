@@ -1,0 +1,489 @@
+@font-face {
+  font-family: Newsreader;
+  src: url("@fontsource-variable/newsreader/files/newsreader-latin-standard-normal.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: dark;
+  background: #110e0d;
+  color: #fff6e9;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+body, h1 {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.22em;
+}
+
+:is(a, button):focus-visible {
+  outline: 2px solid #ffb975;
+  outline-offset: 5px;
+}
+
+.landing {
+  display: grid;
+  min-height: 100vh;
+  min-height: 100dvh;
+  position: relative;
+  isolation: isolate;
+  background: url("/landscape.webp") center / 100% 100%;
+}
+
+@media (orientation: portrait) {
+  .landing {
+    background-image: url("/portrait.webp");
+  }
+}
+
+canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  pointer-events: none;
+  opacity: 0;
+}
+
+canvas.lit {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  canvas.lit {
+    transition: opacity 350ms ease-out;
+  }
+}
+
+.landing main {
+  place-self: center;
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  padding-block: max(34px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-bottom));
+}
+
+h1 {
+  font-family: Newsreader, Georgia, serif;
+  font-weight: 405;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.landing h1 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .21em;
+  font-size: min(14.4vw, 88px);
+  text-shadow: 0 3px 18px #14060055;
+}
+
+.landing h1 img {
+  width: .83em;
+  height: auto;
+  margin-top: -.15em;
+  filter: drop-shadow(0 2px 10px #09030095);
+}
+
+.landing p {
+  margin: .55em 0 0;
+  font-size: clamp(14px, 4.12vw, 21px);
+  letter-spacing: -.015em;
+  line-height: 1.35;
+  color: #e9dfd6;
+  text-shadow: 0 1px 6px #000;
+}
+
+/* Let short portrait screens scroll before the eight tiles become too small. */
+.phone {
+  position: relative;
+  --min-height: min(75svh, 500px);
+  --header-and-actions: clamp(242px, 54vw, 308px);
+  --height: min(160vw, clamp(var(--min-height), 100svh - var(--header-and-actions), 980px));
+  height: var(--height);
+  aspect-ratio: 12 / 25;
+  margin-block: clamp(20px, 5.6vw, 32px);
+  border-radius: 16% / 7.68%;
+  background: linear-gradient(118deg, #ded4cb, #5d554f 7%, #302c29 25%, #eea671 51%, #605045 61%, #292625 88%, #e4dcd4);
+  box-shadow: 0 0 0 1px #1f1812, 0 25px 50px #000b, -9px 6px 44px #ff5b161a;
+}
+
+.phone::before {
+  content: "";
+  position: absolute;
+  inset: .62% 1.29%;
+  border-radius: 15.3% / 7.23%;
+  background: #020202;
+  box-shadow: 0 0 0 1px #181617, inset 0 1px 1px #ffffff50;
+}
+
+.phone img {
+  position: absolute;
+  inset: 1.8% 3.75%;
+  width: 92.5%;
+  height: 96.4%;
+  border-radius: 13.3% / 6.13%;
+}
+
+.phone::after {
+  content: "";
+  position: absolute;
+  inset: 3.5% 36% auto;
+  height: 3.45%;
+  border-radius: 100px;
+  background: radial-gradient(circle at 87% 50%, #2f3541 0, #0e111b 3%, #1e1e25 5%, #000 7%);
+  box-shadow: 0 0 1px #ffffff32;
+}
+
+.phone span {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(140deg, #ffffff0d, transparent 30%);
+}
+
+.phone span::before, .phone span::after {
+  content: "";
+  position: absolute;
+  width: 1.1%;
+  border-radius: 2px;
+  background: linear-gradient(#49413d, #bcada0 7%, #59514b 25%, #372e2a 94%, #a98f82);
+}
+
+.phone span::before {
+  top: 26%;
+  height: 7%;
+  left: -.88%;
+  box-shadow: 0 calc(var(--height) * .09) #73645c, 0 calc(var(--height) * -.08) 0 -.7px #94887f;
+}
+
+.phone span::after {
+  right: -.88%;
+  height: 11%;
+  top: 29%;
+}
+
+.download {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .42em;
+  /* The icon's corner center sits 28.4% in from the edge, including its clear margin. */
+  --icon-size: 1.85em;
+  --inset: .43em;
+  padding: var(--inset) .92em var(--inset) var(--inset);
+  border-radius: calc(var(--inset) + var(--icon-size) * .284);
+  color: white;
+  font-size: clamp(20px, 5.6vw, 24px);
+  font-weight: 600;
+  letter-spacing: -.03em;
+  line-height: 1.05;
+  text-align: left;
+  text-decoration: none;
+  background:
+    linear-gradient(172deg, #fff3, transparent 43%, #ffffff08 70%, #ffccad24),
+    #e1d8d31c;
+  -webkit-backdrop-filter: blur(14px) saturate(175%);
+  backdrop-filter: blur(14px) saturate(175%);
+  box-shadow: inset 0 1.25px 1px #fff9, inset 1px 0 1px #ffcead70,
+    inset -1px -.6px 1px #fff5, inset 0 -4px 9px #ffc29f15,
+    0 5px 18px #0007;
+  text-shadow: 0 1px 4px #0006;
+  transition: transform 180ms ease-out, background-color 160ms ease-out;
+}
+
+.download img {
+  width: var(--icon-size);
+  height: auto;
+}
+
+.download small {
+  display: block;
+  font-size: .53em;
+  letter-spacing: .005em;
+  font-weight: 500;
+  margin-bottom: .1em;
+}
+
+.download:hover {
+  background-color: #fff3;
+}
+
+.download:active {
+  transform: scale(.975);
+  transition-duration: 80ms;
+}
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  .download {
+    background: #342e2c;
+    border: 1px solid #fffc;
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .download {
+    transition: none;
+  }
+
+  .download:active {
+    transform: none;
+  }
+}
+
+nav {
+  margin-top: 10px;
+  color: #e0d6cc;
+  font-size: clamp(14px, 1.12vw, 16px);
+  font-weight: 450;
+  text-shadow: 0 1px 5px #000;
+  display: flex;
+  align-items: center;
+  gap: clamp(14px, 1.75vw, 28px);
+}
+
+nav span {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #ff9c55;
+  box-shadow: 0 0 7px 1px #ff5319aa;
+}
+
+nav a {
+  padding-block: 15px;
+  text-decoration: none;
+}
+
+.landing :is(a, button):hover {
+  color: white;
+}
+
+nav a:hover {
+  text-decoration: underline;
+  text-decoration-color: #ff9557;
+}
+
+.sound, .motion, .close {
+  position: absolute;
+  bottom: max(3.5vh, env(safe-area-inset-bottom));
+  right: max(20px, 3.3vw, env(safe-area-inset-right));
+  cursor: pointer;
+  border: 1px solid #ffede535;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  padding: 10px;
+  background: #140e0c99;
+  color: #e0d6cc;
+}
+
+button svg {
+  display: block;
+}
+
+.sound {
+  left: max(20px, 3.3vw, env(safe-area-inset-left));
+  right: auto;
+}
+
+.sound[aria-pressed="true"] .silent,
+.sound[aria-pressed="false"] .audible,
+.motion:not(.paused) .play, .motion.paused .pause {
+  display: none;
+}
+
+.expand {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
+dialog[open] {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: none;
+  background: transparent;
+  cursor: zoom-out;
+  --top: max(16px, env(safe-area-inset-top));
+  --bottom: max(16px, env(safe-area-inset-bottom));
+  padding: var(--top) 0 var(--bottom);
+}
+
+dialog::backdrop {
+  background: radial-gradient(ellipse at center, #291913, #0c0908 68%);
+}
+
+dialog[open] .phone {
+  --height: min(calc(100dvh - var(--top) - var(--bottom)), calc((100vw - 28px) * 25 / 12));
+  grid-area: auto;
+  margin: 0;
+}
+
+.close {
+  top: max(12px, env(safe-area-inset-top));
+  right: max(12px, env(safe-area-inset-right));
+  bottom: auto;
+}
+
+@media (max-aspect-ratio: 4/5) {
+  dialog[open] {
+    --top: calc(max(12px, env(safe-area-inset-top)) + 48px);
+  }
+}
+
+@media (max-width: 480px) {
+  .landing main, .actions {
+    width: 100%;
+  }
+
+  .actions {
+    display: grid;
+    justify-items: center;
+    align-items: center;
+    position: relative;
+  }
+
+  .sound { left: 4vw; }
+  .motion { right: 4vw; }
+  .actions button {
+    bottom: auto;
+  }
+}
+
+/* The phone has its own column. Only the footer shares its vertical space. */
+@media (min-width: 540px) and (min-aspect-ratio: 1/1) {
+  .landing main {
+    place-self: stretch;
+    justify-content: center;
+    grid-template-columns: auto auto;
+    grid-template-rows: 1fr auto auto 1fr auto;
+    column-gap: min(9.5vw, 185px);
+    padding-block: max(14px, 3svh, env(safe-area-inset-top)) max(8px, 1.8svh, env(safe-area-inset-bottom));
+  }
+
+  .landing header {
+    grid-area: 2 / 1;
+  }
+
+  .landing h1 {
+    font-size: min(8.6vw, 15svh, 150px);
+    flex-direction: column;
+    gap: .34em;
+  }
+
+  .landing h1 img {
+    width: .88em;
+    margin: 0;
+  }
+
+  .landing p {
+    font-size: clamp(14px, 1.66vw, 27px);
+    text-wrap: balance;
+    max-width: 41vw;
+  }
+
+  .phone {
+    --height: min(74vw, clamp(220px, 94svh - 70px, 1100px));
+    grid-area: 1 / 2 / 5 / 3;
+    align-self: center;
+    margin-block: 0;
+  }
+
+  .actions {
+    grid-area: 3 / 1;
+    margin-top: clamp(18px, 4.8svh, 56px);
+  }
+
+  .download {
+    font-size: clamp(20px, 1.85vw, 29px);
+  }
+
+  nav {
+    grid-area: 5 / 1 / 6 / 3;
+    margin-top: clamp(8px, 2svh, 24px);
+  }
+
+  .actions button {
+    bottom: calc(max(8px, 1.8svh, env(safe-area-inset-bottom)) + 4px);
+  }
+}
+
+.legal {
+  background: linear-gradient(#120f0dc4, #120f0d 56rem), url("/paper.webp") center top / cover;
+  color: #d6ccc3;
+  font-size: clamp(1rem, 1.6vw, 1.125rem);
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+
+.legal main {
+  max-width: 39rem;
+  margin-inline: auto;
+  padding: clamp(2rem, 6vw, 5rem) 6vw;
+}
+
+.home {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  font: 500 1.6rem/1 Newsreader, Georgia, serif;
+  letter-spacing: -0.025em;
+  text-decoration: none;
+}
+
+.legal h1 {
+  margin-top: clamp(3rem, 8vw, 5rem);
+  color: #fff6e9;
+  font-size: clamp(2.6rem, 8vw, 4.6rem);
+}
+
+.updated {
+  color: #b4a69c;
+  margin: 0.75rem 0 2.5rem;
+  font-size: 0.9rem;
+}
+
+.legal h2 {
+  margin: 2.25rem 0 0;
+  color: #fff6e9;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  font-size: 1.25em;
+}
+
+.legal :is(p, footer) a, .legal a:hover {
+  color: #ffac73;
+}
+
+.legal footer {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.95rem;
+  border-top: 1px solid #ffede524;
+  margin-top: 3rem;
+  padding-top: 1.5rem;
+}
