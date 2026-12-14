@@ -48,7 +48,10 @@ serves byte ranges so Apple can check the first two bytes before downloading
 the preview. With Wrangler running, check for HTTP 206 and a two-byte body
 using `curl -sS -D - -o /dev/null -r 0-1 http://localhost:33007/og.mp4`.
 
-## Before publishing
+## Privacy and account requests
 
-The legal pages are drafts based on the app's current behavior. Confirm the
-contact address, provider details and data practices before publishing.
+The [privacy policy](https://flashpaper.joeblau.com/privacy) and
+[terms](https://flashpaper.joeblau.com/terms) cover Android, iPhone and the site.
+Use [the account deletion section](https://flashpaper.joeblau.com/privacy#delete-account)
+for the Google Play web deletion link. It lets people email `im@joeblau.com`
+without signing in or reinstalling Flashpaper.

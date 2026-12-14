@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#110e0d" />
     <title>Privacy Policy · Flashpaper</title>
+    <meta name="description" content="How Flashpaper handles your data on Android, iPhone and the web, and how to request deletion of your account or specific data." />
     <link rel="icon" href="/icon.webp" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -15,89 +16,175 @@
       <p class="updated">Updated <time datetime="2026-12-13">December 13, 2026</time></p>
       <p>
         Flashpaper lets you send photos and videos, called taps, to groups of friends.
-        This policy covers the iPhone app and this website.
+        This policy covers the Android and iPhone apps and this website.
+        For privacy questions, contact Joe Blau at
+        <a href="mailto:im@joeblau.com">im@joeblau.com</a>.
+      </p>
+      <p><a href="#delete-account">Request account or data deletion</a></p>
+
+      <h2>Sign-in and storage on Android</h2>
+      <p>
+        Flashpaper uses Google Sign-In and Firebase Authentication to verify
+        your identity. Google provides an account identifier, email address
+        and, when available, a name and profile picture. Flashpaper uses these
+        details to set up your profile and deliver taps. Other signed-in users
+        can see your Firebase user ID, display name and public encryption and
+        signing keys in Firestore. Older profiles may also show an email address.
+      </p>
+      <p>
+        Flashpaper asks separately for permission to manage its app data and
+        the files it creates or you open with it in Google Drive. It stores
+        private groups, group and profile pictures and private key backups
+        in Drive’s hidden app data folder.
+        Android Keystore protects private keys on your device.
+      </p>
+      <p>
+        Creating an Android group link saves the group name, icon settings,
+        owner, membership and invitation details in Firestore. For these groups,
+        Flashpaper uploads encrypted taps to the sender’s My Drive and grants
+        read access to the recipients’ Google accounts. <strong>Group members
+        can see the Google email address you use for delivery.</strong>
       </p>
 
-      <h2>Your profile and groups</h2>
+      <h2>Sign-in and storage on iPhone</h2>
       <p>
-        Flashpaper uses your iCloud account and Apple’s CloudKit to identify you,
-        manage groups and deliver taps. Your account identifier, display name,
-        optional profile picture and public encryption and signing keys are stored in
-        the app’s public CloudKit database. Choose a name and picture you’re comfortable
-        sharing with other users.
+        Flashpaper uses iCloud and Apple’s CloudKit to identify you, manage
+        groups and deliver encrypted taps. Your account identifier, display
+        name, optional picture and public keys are in the app’s public CloudKit
+        database. Your private keys are stored in Keychain and synced through
+        your private CloudKit database. CloudKit also stores group names,
+        pictures and membership.
+      </p>
+
+      <h2>Invitations and paired phones</h2>
+      <p>
+        Members can see who else is in a group. Anyone with an invitation link
+        may be able to join. If you allow contact access, Flashpaper searches
+        your contacts on your phone. It doesn’t upload your address book.
+        You choose what to share when setting up your profile or sending an invitation.
       </p>
       <p>
-        CloudKit stores group names, pictures and membership. Members can see who
-        else is in the group. People with an invitation link may be able to join.
-        When you pair nearby phones, Flashpaper uses the local network and Nearby
-        Interaction to exchange discovery tokens and display names. Nearby users
-        can see the host and group names. Pairing sends a group invitation to the
-        other phone.
+        Nearby pairing uses wireless connections to exchange public keys,
+        device or profile names and invitations. Nearby people may see the host
+        and group names. Paired phones store membership locally. The group
+        owner’s phone receives each tap and forwards a separately encrypted
+        copy to other confirmed members. Cloudflare relays the encrypted data
+        and can see network addresses, routing identifiers, timing and transfer
+        sizes. The relay doesn’t store the media.
       </p>
 
       <h2>What travels with a tap</h2>
       <p>
-        Flashpaper uses your camera and microphone to capture the media you send.
-        Taps can include the sender, group and capture time. The lock above
-        the text tool on the right lets you reuse text and drawings for a group.
-        Music Sync can include song details, artwork and an audio clip with a video.
+        Flashpaper uses your camera and microphone to capture photos, video
+        and sound. Taps can include text, drawings, the sender, group and capture
+        time. Flashpaper encrypts taps on your phone before sending them to
+        your group. If you share through another messaging app, that app
+        handles delivery and storage.
       </p>
       <p>
         Use the controls on the left of the camera to choose what to share
         with each group. You can pause sharing for all groups in Menu → Sensors.
         Tap the walking figure to share an activity label such as walking or
-        cycling. Tap the location arrow to share your map pin and address.
+        cycling. Tap the location arrow to share your precise map location
+        and available address information.
       </p>
       <p>
         Tap the cloud and sun to share local weather. If you allow location
         access and Flashpaper has a recent reading, it adds your approximate
         area (about 11 km across) to the photo or video, even when map sharing
         is off. Saved copies retain that area. When someone opens the tap,
-        Flashpaper uses the area and capture time to look up the weather
-        through Apple’s WeatherKit.
+        Flashpaper uses the area and capture hour to request weather from
+        Google Maps Platform on Android or Apple WeatherKit on iPhone.
+        Android uses Google Maps to display shared locations.
       </p>
       <p>
-        Flashpaper encrypts photos and videos on your device before uploading them
-        to CloudKit for delivery. Your private keys are stored in Keychain and
-        synced through your private CloudKit database. Delivery records can include
-        recipient identifiers, timestamps and receipts. Notifications can show
-        the sender’s name and the type of media.
+        Music Sync can share song details, artwork and, where supported, an
+        audio clip. On Android, notification access lets Flashpaper read and
+        control YouTube Music playback. It doesn’t read notification messages.
+        On iPhone you can use Apple Music. Connecting Spotify lets Flashpaper
+        save an access token and check or control playback. Pasting a song
+        link can send it to the music provider to fetch a preview.
+      </p>
+
+      <h2>Delivery and notifications</h2>
+      <p>
+        Flashpaper uses encrypted connections to its cloud services.
+        Firestore and CloudKit store delivery details such as sender and
+        recipient IDs, file references, timestamps and receipts. Firebase
+        Cloud Messaging and Apple’s push service process device tokens and
+        delivery information. Notifications can show the sender’s name and
+        media type. Firebase stores routing identifiers and tokens for paired
+        notifications. These registrations expire after 30 days without renewal.
+        Firebase App Check uses Google Play Integrity on Android to help prevent abuse.
       </p>
 
       <h2>How long copies last</h2>
       <p>
-        Flashpaper requests removal of encrypted messages from CloudKit after
-        download. Shared group videos can remain until every intended account
-        confirms delivery. If someone stays offline, a video may remain pending
-        indefinitely. You can clear eligible undownloaded messages in the app
-        or set them to expire after a week, a month or a year.
+        After download, Flashpaper requests removal of the CloudKit message
+        or Firestore delivery record. Shared videos can remain indefinitely
+        while waiting for all recipients to confirm delivery. Encrypted Drive
+        files can remain until the sender next syncs with Drive access.
+        You can clear eligible undownloaded messages or set them to expire
+        after a week, a month or a year. For paired phones, queued transfers
+        expire after 24 hours.
       </p>
       <p>
         The app removes a viewed tap from the local inbox when you move on or
         close playback. A hearted tap stays in Saved Taps until you remove it.
-        Auto-Save can copy sent taps to Photos. Recipients can also save or capture
-        copies. Removing a tap from Flashpaper leaves copies in Photos and on
-        other devices intact.
+        Auto-Save can copy sent taps to your photo library. Recipients can also
+        save or capture copies. Profile and group records can remain in cloud
+        storage until removed, even after you uninstall Flashpaper.
       </p>
 
-      <h2>Your choices</h2>
+      <h2 id="delete-account">Delete your Flashpaper account or data</h2>
       <p>
-        You can edit your profile in Flashpaper and change permissions in iPhone
-        Settings. Disabling a permission can limit the related feature. Profile
-        and group records can remain in iCloud after you uninstall the app.
-        To request access to, correction of or deletion of your data, email
-        <a href="mailto:im@joeblau.com">im@joeblau.com</a>. We use your email
-        address and the details you provide to respond to your request.
+        Email <a href="mailto:im@joeblau.com?subject=Delete%20my%20Flashpaper%20account">im@joeblau.com</a>
+        with the subject <strong>Delete my Flashpaper account</strong>.
+        Include your Flashpaper display name and whether you used Android or
+        iPhone. On Android, write from the Google address you used to sign in
+        if possible. You can make this request without reinstalling the app.
+        Never send passwords, verification codes or private keys.
+      </p>
+      <p>
+        We use your email and request details to verify your identity, handle
+        the request and reply. After verification, we delete your Flashpaper
+        account and associated data we control, including your profile, public
+        keys, group memberships, device registrations and pending delivery
+        records. You can also request access, corrections or deletion of
+        specific data while keeping your account.
+      </p>
+      <p>
+        Your Google or Apple account stays intact. We can’t erase copies
+        other people saved or files only you control. You may need to remove
+        local copies, files in My Drive or iCloud backups yourself. In Google
+        Drive settings, open Manage apps to
+        <a href="https://support.google.com/drive/answer/6374270?hl=en">delete hidden app data</a>,
+        including private key backups. Manage any subscriptions separately through
+        <a href="https://support.google.com/googleplay/answer/7018481?hl=en">Google Play</a>
+        or <a href="https://support.apple.com/en-us/118428">Apple</a>.
       </p>
 
-      <h2>Apple services and this website</h2>
+      <h2>Permissions and other services</h2>
       <p>
-        See <a href="https://www.apple.com/legal/privacy/en-ww/">Apple’s Privacy Policy</a>
-        for information on its services. This website uses no advertising or
-        analytics scripts. Our host, Cloudflare, processes request information
-        such as your IP address to deliver and protect the site. See
-        <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare’s Privacy Policy</a>
-        for details.
+        Edit your profile in Flashpaper or change permissions in your phone’s
+        settings. You can <a href="https://support.google.com/accounts/answer/13533235?hl=en">revoke Google access</a>
+        at any time. This can interrupt delivery and leaves existing Flashpaper
+        records in place. Signing out or resetting keys also leaves your account
+        in place.
+      </p>
+      <p>
+        Google Play or Apple processes purchases and provides subscription
+        status so Flashpaper can check access. We don’t sell personal data or
+        use Google account data for advertising. For details about the services
+        you use, see the privacy policies of
+        <a href="https://policies.google.com/privacy">Google</a>,
+        <a href="https://www.apple.com/legal/privacy/en-ww/">Apple</a> and
+        <a href="https://www.spotify.com/legal/privacy-policy/">Spotify</a>.
+      </p>
+      <p>
+        This website uses no advertising or analytics scripts.
+        <a href="https://www.cloudflare.com/privacypolicy/">Cloudflare</a>
+        processes request details such as your IP address to deliver and protect the site.
       </p>
       <p>We’ll post changes here and update the date above.</p>
       <footer><a href="/">Flashpaper</a><a href="/terms">Terms &amp; Conditions</a></footer>

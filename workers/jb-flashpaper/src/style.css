@@ -476,6 +476,7 @@ dialog[open] .phone {
 
 .legal h2 {
   margin: 2.25rem 0 0;
+  scroll-margin-top: 2rem;
   color: #fff6e9;
   letter-spacing: -0.02em;
   line-height: 1.25;
