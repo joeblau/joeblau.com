@@ -1,0 +1,53 @@
+name: Travel production
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - workers/jb-travel/**
+      - package.json
+      - bun.lock
+      - .github/workflows/travel.yml
+
+jobs:
+  deploy-travel:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/jb-travel
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.0"
+
+      - run: bun install --filter jb-travel --frozen-lockfile
+        working-directory: .
+      - run: bun run lint
+      - name: Build Travel
+        env:
+          NEXT_PUBLIC_MAPBOX_TOKEN: ${{ secrets.NEXT_PUBLIC_MAPBOX_TOKEN }}
+        run: |
+          : "${NEXT_PUBLIC_MAPBOX_TOKEN:?Missing Mapbox token for Travel}"
+          bun run cf-build
+      - run: bun run wrangler deploy --dry-run
+      - name: Check the bundled homepage
+        run: |
+          bun run wrangler dev --local --ip 127.0.0.1 --port 33001 &
+          server=$!
+          trap 'kill "$server"' EXIT
+          curl -fsS --retry-connrefused --retry 20 --retry-delay 1 --max-time 15 \
+            http://127.0.0.1:33001/ -o "$RUNNER_TEMP/travel.html"
+          grep -q '<title>Travel Globe</title>' "$RUNNER_TEMP/travel.html"
+          if grep -q '__name(' "$RUNNER_TEMP/travel.html"; then
+            echo "::error::Wrangler injected an undefined helper into the inline theme script"
+            exit 1
+          fi
+
+      - name: Deploy Travel
+        uses: cloudflare/wrangler-action@v3
+        with:
+          packageManager: bun
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: workers/jb-travel

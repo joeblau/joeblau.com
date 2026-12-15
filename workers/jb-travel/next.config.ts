@@ -1,14 +1,6 @@
 import type { NextConfig } from "next";
 
-const nextConfig: NextConfig = {
-	eslint: {
-		// Disable ESLint during production builds to avoid native module issues on Cloudflare
-		ignoreDuringBuilds: true,
-	},
-	typescript: {
-		ignoreBuildErrors: true,
-	},
-};
+const nextConfig: NextConfig = {};
 
 export default nextConfig;
 

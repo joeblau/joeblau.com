@@ -46,32 +46,34 @@ export default function AddLocation({ onLocationAdded }: AddLocationProps) {
 	}, []);
 
 	useEffect(() => {
-		if (!search || search.length < 3) {
-			setResults([]);
-			return;
-		}
+		if (search.length < 3) return;
 
+		const controller = new AbortController();
 		const searchCities = async () => {
-			setLoading(true);
 			try {
 				const mapboxToken = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
 				const response = await fetch(
 					`https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(
 						search
-					)}.json?access_token=${mapboxToken}&types=place,locality,poi&limit=5`
+					)}.json?access_token=${mapboxToken}&types=place,locality,poi&limit=5`,
+					{ signal: controller.signal }
 				);
 				const data = (await response.json()) as MapboxGeocodingResponse;
-				setResults(data.features || []);
+				if (!controller.signal.aborted) setResults(data.features || []);
 			} catch (error) {
+				if (controller.signal.aborted) return;
 				console.error("Failed to search locations:", error);
 				setResults([]);
 			} finally {
-				setLoading(false);
+				if (!controller.signal.aborted) setLoading(false);
 			}
 		};
 
 		const debounce = setTimeout(searchCities, 300);
-		return () => clearTimeout(debounce);
+		return () => {
+			clearTimeout(debounce);
+			controller.abort();
+		};
 	}, [search]);
 
 	const handleAddLocation = async (result: GeocodingResult) => {
@@ -110,7 +112,11 @@ export default function AddLocation({ onLocationAdded }: AddLocationProps) {
 			<CommandInput
 				placeholder="Search for a city or place..."
 				value={search}
-				onValueChange={setSearch}
+				onValueChange={(value) => {
+					setSearch(value);
+					setResults([]);
+					setLoading(value.length >= 3);
+				}}
 			/>
 			<CommandList>
 				{loading && (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useCallback } from "react";
+import { useHydrated } from "@/lib/use-hydrated";
 import { useTheme } from "next-themes";
 import mapboxgl from "mapbox-gl";
 import "mapbox-gl/dist/mapbox-gl.css";
@@ -20,18 +21,13 @@ export default function Map() {
 	const [centerLng, setCenterLng] = useState(0);
 	const [centerLat, setCenterLat] = useState(20);
 	const [zoom, setZoom] = useState(2);
-	const [mounted, setMounted] = useState(false);
+	const mounted = useHydrated();
 
 	// Get the current theme, defaulting to dark
 	const currentTheme = theme === "system" ? systemTheme : theme;
 	const mapStyle = currentTheme === "light"
 		? "mapbox://styles/mapbox/light-v11"
 		: "mapbox://styles/mapbox/dark-v11";
-
-	// Handle hydration
-	useEffect(() => {
-		setMounted(true);
-	}, []);
 
 	const getNightPolygon = useCallback((date = new Date()): GeoJSON.Feature<GeoJSON.Polygon> => {
 		const points: [number, number][] = [];
@@ -117,8 +113,6 @@ export default function Map() {
 	const handleUserLocation = useCallback((lng: number, lat: number, shouldZoom = true) => {
 		if (!map.current) return;
 
-		console.log("Setting user location marker at:", { lng, lat });
-
 		// Remove existing marker if any
 		if (userLocationMarker.current) {
 			userLocationMarker.current.remove();
@@ -140,25 +134,17 @@ export default function Map() {
 	}, []);
 
 	useEffect(() => {
-		console.log("Map useEffect running");
-		console.log("map.current:", map.current);
-
 		if (map.current || !mounted) return;
 
 		// Access env var - Next.js inlines this at build time
 		const mapboxToken = process.env.NEXT_PUBLIC_MAPBOX_TOKEN;
 
-		console.log("Mapbox token:", mapboxToken ? "Found" : "Not found");
-		console.log("All env vars:", Object.keys(process.env));
-
 		if (!mapboxToken) {
 			console.error("Mapbox token is not set. Please add NEXT_PUBLIC_MAPBOX_TOKEN to your .env.local file");
-			console.error("Build-time env:", process.env.NEXT_PUBLIC_MAPBOX_TOKEN);
 			return;
 		}
 
 		mapboxgl.accessToken = mapboxToken;
-		console.log("Mapbox accessToken set successfully");
 
 		if (mapContainer.current) {
 			map.current = new mapboxgl.Map({
@@ -291,12 +277,9 @@ export default function Map() {
 						navigator.geolocation.getCurrentPosition(
 							(position) => {
 								const { latitude, longitude } = position.coords;
-								console.log("Got geolocation:", { latitude, longitude });
 								handleUserLocation(longitude, latitude, false);
 							},
-							(error) => {
-								console.log("Geolocation not available or denied:", error.message);
-							},
+							undefined,
 							{
 								enableHighAccuracy: true,
 								timeout: 5000,
@@ -476,7 +459,7 @@ export default function Map() {
 
 	// Update night layer every minute
 	useEffect(() => {
-		if (!map.current) return;
+		if (!mounted) return;
 
 		const updateNightLayer = () => {
 			if (map.current && map.current.getSource("night")) {
@@ -493,12 +476,12 @@ export default function Map() {
 		const interval = setInterval(updateNightLayer, 60000);
 
 		return () => clearInterval(interval);
-	}, [getNightPolygon]);
+	}, [mounted, getNightPolygon]);
 
 	return (
 		<div className="relative w-screen h-screen">
 			<div ref={mapContainer} className="w-screen h-screen fixed inset-0 z-0" />
-			<Clock longitude={centerLng} latitude={centerLat} />
+			{mounted && <Clock longitude={centerLng} latitude={centerLat} />}
 			<Elevation zoom={zoom} />
 			<Coordinates latitude={centerLat} longitude={centerLng} />
 			<ThemeToggleButton variant="circle" blur={true} start="top-right" />

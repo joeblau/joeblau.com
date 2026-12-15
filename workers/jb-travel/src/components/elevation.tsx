@@ -1,23 +1,16 @@
 "use client";
 
 import NumberFlow from "@number-flow/react";
-import { useEffect, useState } from "react";
+import { useHydrated } from "@/lib/use-hydrated";
 
 interface ElevationProps {
 	zoom: number;
 }
 
 export default function Elevation({ zoom }: ElevationProps) {
-	const [useImperial, setUseImperial] = useState(false);
-
-	useEffect(() => {
-		// Detect user's locale and determine unit system
-		const locale = navigator.language || "en-US";
-		// Countries that primarily use imperial system
-		const imperialCountries = ["US", "LR", "MM"];
-		const country = locale.split("-")[1] || locale.split("-")[0].toUpperCase();
-		setUseImperial(imperialCountries.includes(country));
-	}, []);
+	const hydrated = useHydrated();
+	const country = hydrated ? new Intl.Locale(navigator.language).region : undefined;
+	const useImperial = ["US", "LR", "MM"].includes(country ?? "");
 
 	// Convert zoom level to approximate altitude in meters
 	// Using the formula: altitude ≈ 591,657,550 / (2^zoom)

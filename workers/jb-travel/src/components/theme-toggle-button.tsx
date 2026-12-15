@@ -2,7 +2,7 @@
 
 import { Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useEffect, useState } from "react";
+import { useHydrated } from "@/lib/use-hydrated";
 
 type ThemeToggleButtonProps = {
 	variant?: "circle" | "rectangle" | "gif";
@@ -16,11 +16,7 @@ export function ThemeToggleButton({
 	start = "top-right",
 }: ThemeToggleButtonProps) {
 	const { theme, setTheme, systemTheme } = useTheme();
-	const [mounted, setMounted] = useState(false);
-
-	useEffect(() => {
-		setMounted(true);
-	}, []);
+	const mounted = useHydrated();
 
 	if (!mounted) {
 		return (
@@ -51,12 +47,12 @@ export function ThemeToggleButton({
 
 	const toggleTheme = async () => {
 		// Check if View Transition API is supported
-		if (!(document as any).startViewTransition) {
+		if (!document.startViewTransition) {
 			setTheme(isDark ? "light" : "dark");
 			return;
 		}
 
-		const transition = (document as any).startViewTransition(async () => {
+		const transition = document.startViewTransition(async () => {
 			setTheme(isDark ? "light" : "dark");
 		});
 
@@ -150,12 +146,12 @@ export function useThemeToggle({
 	};
 
 	const toggleTheme = async () => {
-		if (!(document as any).startViewTransition) {
+		if (!document.startViewTransition) {
 			setTheme(isDark ? "light" : "dark");
 			return;
 		}
 
-		const transition = (document as any).startViewTransition(async () => {
+		const transition = document.startViewTransition(async () => {
 			setTheme(isDark ? "light" : "dark");
 		});
 
