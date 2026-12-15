@@ -4,6 +4,8 @@
 
 Custom latency-optimized execution on HIP-3 markets (primarily tokenized equities / indices via Bloxwap). Focus is on reducing end-to-end order-to-fill latency and capturing the fee stack more efficiently than standard retail or semi-pro flows.
 
+Alongside this, we plan to run strategies trading our own book to reach the volume required for the highest-tier fee discounts.
+
 ## Execution Path
 
 ```flow
