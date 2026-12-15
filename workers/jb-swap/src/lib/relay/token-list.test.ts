@@ -69,6 +69,18 @@ describe("relay token list", () => {
 		expect(svm.logo).toContain("assets.relay.link/icons/792703809");
 	});
 
+	test("uses the chain icon for a relative logo placeholder from Relay", () => {
+		const token = toTokenRow({
+			chainId: 143,
+			address: "0xabc",
+			name: "Test",
+			symbol: "TST",
+			decimals: 18,
+			logoURI: "missing_large.png",
+		});
+		expect(token.logo).toBe("https://assets.relay.link/icons/143/light.png");
+	});
+
 	test("relayTokens derives 1:1 from the list with zeroed holdings", () => {
 		expect(relayTokens.length).toBe(RELAY_TOKEN_LIST.tokens.length);
 		expect(relayTokens.every((r) => r.amount === "0" && r.usd === "$0")).toBe(true);

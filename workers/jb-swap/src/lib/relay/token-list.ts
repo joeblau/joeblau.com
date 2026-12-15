@@ -43,7 +43,8 @@ export function toTokenRow(t: UniswapToken): TokenRow {
 		chain: t.extensions?.chainName ?? String(t.chainId),
 		chainId: t.chainId,
 		address: t.address,
-		logo: t.logoURI ?? relayIcon(t.chainId),
+		// Relay sometimes sends a relative placeholder such as "missing_large.png".
+		logo: t.logoURI?.startsWith("https://") ? t.logoURI : relayIcon(t.chainId),
 		amount: "0",
 		usd: "$0",
 		decimals: t.decimals,
