@@ -31,7 +31,7 @@ jobs:
           : "${NEXT_PUBLIC_MAPBOX_TOKEN:?Missing Mapbox token for Travel}"
           bun run cf-build
       - run: bun run wrangler deploy --dry-run
-      - name: Check the bundled homepage
+      - name: Check the bundled homepage and share image
         run: |
           bun run wrangler dev --local --ip 127.0.0.1 --port 33001 &
           server=$!
@@ -43,6 +43,8 @@ jobs:
             echo "::error::Wrangler injected an undefined helper into the inline theme script"
             exit 1
           fi
+          curl -fsS --max-time 20 http://127.0.0.1:33001/api/og-globe -o "$RUNNER_TEMP/globe.png"
+          file "$RUNNER_TEMP/globe.png" | grep -q 'PNG image data, 1200 x 630'
 
       - name: Deploy Travel
         uses: cloudflare/wrangler-action@v3
