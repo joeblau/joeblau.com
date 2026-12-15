@@ -1,0 +1,54 @@
+/* X sets scrolling="no" on the iframe. Keep the editor and actions in view. */
+#specimen {
+  display: grid;
+  grid-template-rows: auto minmax(86px, 1fr) auto;
+  height: 100dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding-block: clamp(2px, 2.8vh, 24px);
+}
+.wrap { max-width: 760px; }
+header { padding: 0; }
+h1 { font-size: clamp(17px, 4.5vw, 23px); }
+h1 svg { width: 1.35em; height: 1.35em; }
+header a { font-size: 14px; gap: 4px; }
+header a svg { transform: rotate(-45deg); width: 17px; }
+.stage { height: auto; margin-block: 0; min-width: 0; }
+
+.controls {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0;
+  padding: 0;
+  font-size: 14px;
+}
+.controls label {
+  display: grid;
+  grid-template-columns: 64px 1fr 54px;
+  grid-column: 1 / -1;
+  font-size: inherit;
+  gap: 10px;
+}
+.controls input[type="range"] { width: 100%; min-width: 0; }
+.controls output { font-size: inherit; }
+#edit-text, .actions { grid-row: 3; margin-top: 2vh; }
+#edit-text { justify-self: start; }
+.actions { justify-self: end; gap: 4vw; }
+
+@media (max-width: 310px) {
+  .controls, header a { font-size: 12px; }
+  .controls label { grid-template-columns: 48px 1fr 40px; gap: 6px; }
+  .actions, .swatches { gap: 0; }
+  .swatches button { width: 28px; }
+  .swatches button::after { width: 16px; height: 16px; }
+  #edit-text { gap: 5px; }
+}
+@media (max-height: 340px) {
+  #specimen { padding-block: 0; }
+  #edit-text, .actions { margin-top: 0; }
+  .controls input[type="range"], header a { height: 32px; min-height: 32px; }
+}
+@media (max-height: 230px) {
+  header { display: none; }
+  #specimen { grid-template-rows: minmax(44px, 1fr) auto; }
+}

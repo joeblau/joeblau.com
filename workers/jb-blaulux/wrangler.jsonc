@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "jb-blaulux",
+  "account_id": "2b04333c55d653550f69d1c732b92d98",
+  "compatibility_date": "2026-09-07",
+  "assets": { "directory": "./dist" },
+  "dev": { "port": 33008, "inspector_port": 33508 },
+  "observability": {
+    "enabled": true,
+    "traces": { "enabled": true, "head_sampling_rate": 0.01 }
+  },
+  "routes": [
+    { "pattern": "blaulux.joeblau.com", "custom_domain": true }
+  ]
+}

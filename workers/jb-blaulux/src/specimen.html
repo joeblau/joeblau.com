@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
+  <symbol id="star" viewBox="0 0 40 40">
+    <path stroke-width="4.2" d="M20 2v36M2 20h36M4.41 11l31.18 18M4.41 29l31.18-18M11 4.41l18 31.18M29 4.41 11 35.59"/>
+  </symbol>
+  <symbol id="down" viewBox="0 0 24 24">
+    <path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/>
+  </symbol>
+  <symbol id="edit" viewBox="0 0 24 24">
+    <path d="m4 15 12-12a2 2 0 0 1 3 0l2 2a2 2 0 0 1 0 3L9 20l-6 1Z M14 5l5 5"/>
+  </symbol>
+  <symbol id="reset" viewBox="0 0 24 24">
+    <path d="M4 10a8.4 8.4 0 1 1 2 8M4 4v6h6"/>
+  </symbol>
+  <symbol id="cross" viewBox="0 0 24 24">
+    <path d="m5 5 14 14M5 19 19 5"/>
+  </symbol>
+  <symbol id="arrow" viewBox="0 0 24 24">
+    <path d="M4 12h16m-7-7 7 7-7 7"/>
+  </symbol>
+</svg>
+<div class="stage wrap">
+  <div class="guides" aria-hidden="true">
+    <i class="cap"></i>
+    <i class="height"></i>
+    <i class="baseline"></i>
+  </div>
+  <input id="sample" type="text" aria-label="Type to try Blaulux" value="Blaulux" maxlength="96" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+</div>
+<div class="controls wrap">
+  <button id="edit-text"><svg aria-hidden="true"><use href="#edit"/></svg><span>Edit text</span></button>
+  <label>Size
+    <input type="range" id="size" min="16" max="480" value="320" />
+    <output for="size"></output>
+  </label>
+  <label>Spacing
+    <input type="range" id="spacing" min="-4" max="14" value="0" />
+    <output for="spacing"></output>
+  </label>
+  <div class="actions">
+    <div class="swatches" role="group" aria-label="Specimen colors">
+      <button data-color="blue" aria-label="Blue background" aria-pressed="true"></button>
+      <button data-color="light" aria-label="Light background" aria-pressed="false"></button>
+      <button data-color="dark" aria-label="Dark background" aria-pressed="false"></button>
+    </div>
+    <button id="reset-text" aria-label="Reset specimen" title="Reset specimen"><svg aria-hidden="true"><use href="#reset"/></svg></button>
+  </div>
+</div>

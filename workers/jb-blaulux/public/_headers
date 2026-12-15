@@ -1,0 +1,6 @@
+/
+  Content-Security-Policy: frame-ancestors 'self'
+
+/player/
+  Content-Security-Policy: frame-ancestors 'self' https://x.com https://*.x.com https://twitter.com https://*.twitter.com
+  Referrer-Policy: no-referrer

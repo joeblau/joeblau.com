@@ -1,0 +1,43 @@
+name: Blaulux
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - workers/jb-blaulux/**
+      - bun.lock
+      - .github/workflows/blaulux.yml
+  pull_request:
+    branches: [main]
+    paths:
+      - workers/jb-blaulux/**
+      - bun.lock
+      - .github/workflows/blaulux.yml
+
+jobs:
+  blaulux:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/jb-blaulux
+    steps:
+      - uses: actions/checkout@v6
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.0"
+
+      - run: bun install --filter jb-blaulux --frozen-lockfile
+        working-directory: .
+      - run: bun run lint
+      - run: bun run cf-build
+      - run: bun run check:cards
+      - run: bun run wrangler deploy --dry-run
+
+      - name: Deploy Blaulux
+        if: github.event_name == 'push'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          packageManager: bun
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: workers/jb-blaulux

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#183ff5" />
+    <title>Blaulux — A typeface by Joe Blau</title>
+    <meta name="description" content="Try Blaulux, a geometric display face drawn by Joe Blau. Type your own words, explore the Latin alphabet and download Blaulux Regular." />
+    <meta property="og:title" content="Blaulux — A typeface by Joe Blau" />
+    <meta property="og:description" content="Try Blaulux, a geometric typeface by Joe Blau. Type a word, adjust the spacing and explore the character set." />
+    <meta property="og:site_name" content="Blaulux" />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://blaulux.joeblau.com/" />
+    <meta property="og:image" content="https://blaulux.joeblau.com/og.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Blaulux Regular in white on blue, with type guides" />
+    <meta name="twitter:card" content="player" />
+    <meta name="twitter:site" content="@joeblau" />
+    <meta name="twitter:creator" content="@joeblau" />
+    <meta name="twitter:title" content="Try Blaulux" />
+    <meta name="twitter:description" content="Type your own text in Blaulux. Adjust the size, spacing and background." />
+    <meta name="twitter:image" content="https://blaulux.joeblau.com/player.png" />
+    <meta name="twitter:image:alt" content="Blaulux Regular in white on blue, above a pencil and the words Try the font" />
+    <meta name="twitter:player" content="https://blaulux.joeblau.com/player/" />
+    <meta name="twitter:player:width" content="480" />
+    <meta name="twitter:player:height" content="480" />
+    <link rel="canonical" href="https://blaulux.joeblau.com/" />
+    <link rel="icon" type="image/svg+xml" href="/mark.svg" />
+    <link rel="preload" href="/fonts/Blaulux-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="/src/style.css" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <main>
+      <section id="specimen" data-theme="blue" aria-label="Type tester">
+        <header class="wrap">
+          <h1><svg aria-hidden="true"><use href="#star"/></svg>Blaulux</h1>
+          <nav>
+            <a href="#glyphs">Glyphs</a>
+            <a href="#about">About</a>
+            <a class="download" href="/fonts/Blaulux-Regular.ttf" download>
+              <svg aria-hidden="true"><use href="#down"/></svg>Download<span class="sr-only"> Blaulux Regular TTF</span>
+            </a>
+          </nav>
+        </header>
+        <!-- specimen -->
+      </section>
+
+      <section class="wrap section" id="glyphs" aria-labelledby="glyphs-title">
+        <div class="section-head">
+          <h2 id="glyphs-title">Glyphs</h2>
+          <div class="filters" role="group" aria-label="Character group">
+            <button value="letters" aria-pressed="true">Letters</button>
+            <button value="numbers" aria-pressed="false">Numbers</button>
+            <button value="symbols" aria-pressed="false">Symbols</button>
+            <button value="latin" aria-pressed="false">Extended Latin</button>
+          </div>
+        </div>
+        <div id="grid"></div>
+        <noscript>
+          <p class="alphabet">ABCDEFGHIJKLMNOPQRSTUVWXYZ<br />abcdefghijklmnopqrstuvwxyz<br />0123456789</p>
+        </noscript>
+      </section>
+
+      <section class="wrap section" id="about" aria-labelledby="about-title">
+        <h2 id="about-title">About</h2>
+        <div>
+          <p>Blaulux began as Pro Camera, a typeface drawn by hand. Look at the O. Its rounded outer corners frame a sharp rectangular opening.</p>
+          <p>The same contrast runs through the letters, numbers and punctuation, right down to the little rings in the percent sign.</p>
+          <a href="https://joeblau.com">Designed by Joe Blau <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        </div>
+        <dl>
+          <dt>Style</dt><dd>Regular</dd>
+          <dt>Version</dt><dd>1.000</dd>
+          <dt>Desktop</dt><dd><a href="/fonts/Blaulux-Regular.ttf" download>TTF <svg aria-hidden="true"><use href="#down"/></svg></a></dd>
+          <dt>Web</dt><dd><a href="/fonts/Blaulux-Regular.woff2" download>WOFF2 <svg aria-hidden="true"><use href="#down"/></svg></a></dd>
+        </dl>
+      </section>
+    </main>
+
+    <dialog aria-label="Glyph details" closedby="any">
+      <div class="dialog-top">
+        <span id="unicode"></span>
+        <button id="close" aria-label="Close"><svg aria-hidden="true"><use href="#cross"/></svg></button>
+      </div>
+      <div class="glyph-window"><div id="character" aria-live="polite"></div></div>
+      <div class="dialog-controls">
+        <button id="previous" aria-label="Previous glyph"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+        <button id="copy" aria-live="polite">Copy glyph</button>
+        <button id="next" aria-label="Next glyph"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+      </div>
+    </dialog>
+  </body>
+</html>
