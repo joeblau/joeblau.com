@@ -3,7 +3,7 @@
 import Avatar from "boring-avatars";
 import { AnimatePresence, motion } from "framer-motion";
 import { Flame, FlaskConical, Lock, LogOut, Scan, Search, SlidersHorizontal, X } from "lucide-react";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Drawer } from "vaul";
 
 import { HapticButton } from "@/components/haptic-button";
@@ -62,15 +62,6 @@ const AVATAR_COLORS = ["#7dd3fc", "#3b82f6", "#2563eb", "#1e3a8a", "#0ea5e9"];
 function truncateAddress(addr: string) {
 	return addr.length <= 12 ? addr : `${addr.slice(0, 6)}…${addr.slice(-4)}`;
 }
-
-const LOGO = {
-	sol: "https://coin-images.coingecko.com/coins/images/4128/large/solana.png",
-	usdc: "https://coin-images.coingecko.com/coins/images/6319/large/usdc.png",
-	wbtc: "https://coin-images.coingecko.com/coins/images/7598/large/wrapped_bitcoin_wbtc.png",
-	eth: "https://assets.relay.link/icons/1/light.png",
-	usdt: "https://coin-images.coingecko.com/coins/images/325/large/Tether.png",
-	cbeth: "https://coin-images.coingecko.com/coins/images/27008/large/cbeth.png",
-};
 
 const chainIcon = (chainId: number) =>
 	`https://assets.relay.link/icons/${chainId}/light.png`;
@@ -337,20 +328,15 @@ export function TokenBox({
 	// identically until a real directional bridge-flow feed exists.
 	const { data: volumeData, sortTokens, sortChains } = useVolumeRanking();
 	const direction = variant === "from" ? "withdraw" : "deposit";
-	// Optionally controlled. `setOpen` is identity-stable and reads its inputs
-	// through refs, so the Cmd+F/Cmd+K effect below (which intentionally does not
-	// re-subscribe on every render) can't capture a stale closure.
 	const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
 	const isControlled = openProp !== undefined;
 	const open = isControlled ? openProp : uncontrolledOpen;
-	const controlledRef = useRef(isControlled);
-	controlledRef.current = isControlled;
-	const onOpenChangeRef = useRef(onOpenChange);
-	onOpenChangeRef.current = onOpenChange;
+	const [activeIndex, setActiveIndex] = useState(0);
 	const setOpen = useCallback((next: boolean) => {
-		if (!controlledRef.current) setUncontrolledOpen(next);
-		onOpenChangeRef.current?.(next);
-	}, []);
+		if (!isControlled) setUncontrolledOpen(next);
+		onOpenChange?.(next);
+		setActiveIndex(0);
+	}, [isControlled, onOpenChange]);
 	const [query, setQuery] = useState("");
 	const [activeChainId, setActiveChainId] = useState<number | null>(null);
 	// "From" lists only the assets the connected wallet holds (multicall
@@ -362,7 +348,6 @@ export function TokenBox({
 		variant === "from" && connected ? (heldTokens ?? []) : TOKENS;
 	const searchRef = useRef<HTMLInputElement>(null);
 	const listRef = useRef<HTMLDivElement>(null);
-	const [activeIndex, setActiveIndex] = useState(0);
 	// "To" address field + QR scanner state.
 	const [address, setAddress] = useState("");
 	const [scanning, setScanning] = useState(false);
@@ -382,7 +367,7 @@ export function TokenBox({
 		};
 		window.addEventListener("keydown", onKey);
 		return () => window.removeEventListener("keydown", onKey);
-	}, [variant]);
+	}, [variant, setOpen]);
 
 	// Focus the search field when opened on web (skip mobile to avoid popping up
 	// the on-screen keyboard).
@@ -444,44 +429,30 @@ export function TokenBox({
 	// once /api/volume resolves.
 	const sortedChains = pinPriorityChains(sortChains(relayChains, direction));
 
-	const filteredRef = useRef(displayList);
-	filteredRef.current = displayList;
-	const activeRef = useRef(activeIndex);
-	activeRef.current = activeIndex;
-
 	const selectToken = (t: TokenRow) => {
 		setOpen(false);
 		setQuery("");
 		onSelect?.(t);
 	};
 
-	// Reset the keyboard highlight when the list opens or the query changes.
-	useEffect(() => {
-		setActiveIndex(0);
-	}, [open, query]);
+	// Read the latest committed list and selection without re-subscribing on each keystroke.
+	const onListKey = useEffectEvent((e: KeyboardEvent) => {
+		if (e.key === "ArrowDown") {
+			e.preventDefault();
+			setActiveIndex((i) => Math.max(0, Math.min(i + 1, displayList.length - 1)));
+		} else if (e.key === "ArrowUp") {
+			e.preventDefault();
+			setActiveIndex((i) => Math.max(i - 1, 0));
+		} else if (e.key === "Enter" && displayList[activeIndex]) {
+			e.preventDefault();
+			selectToken(displayList[activeIndex]);
+		}
+	});
 
-	// While open: ↑/↓ move the highlight, Enter selects the highlighted token.
 	useEffect(() => {
 		if (!open) return;
-		const onKey = (e: KeyboardEvent) => {
-			const list = filteredRef.current;
-			if (e.key === "ArrowDown") {
-				e.preventDefault();
-				setActiveIndex((i) => Math.min(i + 1, list.length - 1));
-			} else if (e.key === "ArrowUp") {
-				e.preventDefault();
-				setActiveIndex((i) => Math.max(i - 1, 0));
-			} else if (e.key === "Enter") {
-				const t = list[activeRef.current];
-				if (t) {
-					e.preventDefault();
-					selectToken(t);
-				}
-			}
-		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
-		// eslint-disable-next-line react-hooks/exhaustive-deps
+		window.addEventListener("keydown", onListKey);
+		return () => window.removeEventListener("keydown", onListKey);
 	}, [open]);
 
 	// Keep the highlighted row scrolled into view.
@@ -681,7 +652,10 @@ export function TokenBox({
 								ref={searchRef}
 								type="text"
 								value={query}
-								onChange={(e) => setQuery(e.target.value)}
+								onChange={(e) => {
+									setQuery(e.target.value);
+									setActiveIndex(0);
+								}}
 								placeholder={t("tokenDrawer.input.searchPlaceholder")}
 								className="flex-1 bg-transparent text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
 							/>

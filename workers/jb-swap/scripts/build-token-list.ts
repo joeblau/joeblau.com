@@ -11,6 +11,8 @@
  * Re-run with:  bun run build:tokens
  */
 
+import { write } from "bun";
+
 const API = "https://api.relay.link";
 const LIMIT = 100; // the /currencies/v2 cap; default lists are well under this
 const CONCURRENCY = 8;
@@ -145,7 +147,7 @@ const list = {
 	tokens,
 };
 
-await Bun.write(
+await write(
 	"src/data/relay-token-list.json",
 	`${JSON.stringify(list, null, "\t")}\n`,
 );

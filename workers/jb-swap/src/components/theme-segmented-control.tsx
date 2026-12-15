@@ -2,7 +2,7 @@
 
 import { Monitor, Moon, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useEffect, useState } from "react";
+import { useHydrated } from "@/lib/use-hydrated";
 
 import {
 	SegmentedControl,
@@ -35,8 +35,7 @@ export function ThemeSegmentedControl({ className }: { className?: string }) {
 
 	// next-themes is undefined until hydration; gate the active pill on mount so
 	// SSR and the first client paint agree.
-	const [mounted, setMounted] = useState(false);
-	useEffect(() => setMounted(true), []);
+	const mounted = useHydrated();
 
 	const active = (mounted ? theme : "system") as ThemeOption;
 

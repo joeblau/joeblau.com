@@ -13,13 +13,15 @@ const PAGE = 120;
 const EXAMPLES = ["swan", "eagle", "dog", "arrow", "star", "bird", "circle", "letter m", "fish", "tree"];
 
 export function SymbolsApp() {
-	const [symbols, setSymbols] = useState<SymbolRecord[] | null>(null);
+	const [catalog, setCatalog] = useState<{
+		symbols: SymbolRecord[];
+		index: MiniSearch;
+		byId: Map<string, SymbolRecord>;
+	} | null>(null);
 	const [query, setQuery] = useState("");
 	const [vol, setVol] = useState<0 | 1 | 2>(0);
 	const [selected, setSelected] = useState<SymbolRecord | null>(null);
 	const [limit, setLimit] = useState(PAGE);
-	const indexRef = useRef<MiniSearch | null>(null);
-	const byIdRef = useRef<Map<string, SymbolRecord>>(new Map());
 	const inputRef = useRef<HTMLInputElement>(null);
 
 	useEffect(() => {
@@ -28,16 +30,21 @@ export function SymbolsApp() {
 			.then((r) => r.json())
 			.then((data: SymbolRecord[]) => {
 				if (!alive) return;
-				setSymbols(data);
-				byIdRef.current = new Map(data.map((s) => [s.id, s]));
-				indexRef.current = buildIndex(data);
+				setCatalog({
+					symbols: data,
+					byId: new Map(data.map((s) => [s.id, s])),
+					index: buildIndex(data),
+				});
 			});
 		return () => {
 			alive = false;
 		};
 	}, []);
 
-	useEffect(() => setLimit(PAGE), [query, vol]);
+	function updateQuery(value: string) {
+		setQuery(value);
+		setLimit(PAGE);
+	}
 
 	// "/" focuses the search box
 	useEffect(() => {
@@ -52,16 +59,14 @@ export function SymbolsApp() {
 	}, []);
 
 	const results = useMemo(() => {
-		if (!symbols) return [];
-		const base =
-			query.trim() && indexRef.current
-				? runSearch(indexRef.current, byIdRef.current, query)
-				: symbols;
+		if (!catalog) return [];
+		const { symbols, index, byId } = catalog;
+		const base = query.trim() ? runSearch(index, byId, query) : symbols;
 		return vol === 0 ? base : base.filter((s) => s.vol === vol);
-	}, [symbols, query, vol]);
+	}, [catalog, query, vol]);
 
 	const shown = results.slice(0, limit);
-	const loading = symbols === null;
+	const loading = catalog === null;
 
 	return (
 		<div className="min-h-screen">
@@ -76,7 +81,7 @@ export function SymbolsApp() {
 						<input
 							ref={inputRef}
 							value={query}
-							onChange={(e) => setQuery(e.target.value)}
+							onChange={(e) => updateQuery(e.target.value)}
 							placeholder="Search 3,077 trademarks & symbols — try “swan”, “eagle”, “arrow”…"
 							className="h-11 w-full rounded-lg border border-border bg-card pl-9 pr-9 text-sm outline-none transition-colors placeholder:text-muted-foreground/70 focus:border-foreground/40"
 							autoFocus
@@ -85,7 +90,7 @@ export function SymbolsApp() {
 							<button
 								type="button"
 								onClick={() => {
-									setQuery("");
+									updateQuery("");
 									inputRef.current?.focus();
 								}}
 								aria-label="Clear"
@@ -100,7 +105,10 @@ export function SymbolsApp() {
 							<button
 								key={v}
 								type="button"
-								onClick={() => setVol(v)}
+								onClick={() => {
+									setVol(v);
+									setLimit(PAGE);
+								}}
 								className={`rounded-md px-2.5 py-1 text-xs transition-colors ${
 									vol === v ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"
 								}`}
@@ -122,7 +130,7 @@ export function SymbolsApp() {
 							<button
 								key={ex}
 								type="button"
-								onClick={() => setQuery(ex)}
+								onClick={() => updateQuery(ex)}
 								className="rounded-full border border-border bg-card px-3 py-1 text-xs text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground"
 							>
 								{ex}
@@ -169,7 +177,7 @@ export function SymbolsApp() {
 				3,077 marks from <span className="italic">Trademarks &amp; Symbols</span> (Yasaburo Kuwayama) — Vol 1 Alphabetical &amp; Vol 2 Symbolical. Tagged for search.
 			</footer>
 
-			<SymbolDetail symbol={selected} onClose={() => setSelected(null)} onTag={(t) => { setSelected(null); setQuery(t); }} />
+			<SymbolDetail symbol={selected} onClose={() => setSelected(null)} onTag={(t) => { setSelected(null); updateQuery(t); }} />
 		</div>
 	);
 }

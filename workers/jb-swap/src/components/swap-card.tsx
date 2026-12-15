@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import { ArrowUpDown, RotateCcw } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 
 import { AppleBorderGradient } from "@/components/apple-border-gradient";
 import { AppMenu, type Denomination, DENOMINATION_KEY } from "@/components/app-menu";
@@ -61,8 +61,10 @@ export function SwapCard() {
 	const [fromAmount, setFromAmount] = useState("0");
 	const [fromToken, setFromToken] = useState<TokenRow | null>(null);
 	const [toToken, setToToken] = useState<TokenRow | null>(null);
-	const [fromMode, setFromMode] = useState<"token" | "usd">(defaultMode);
-	const [toMode, setToMode] = useState<"token" | "usd">(defaultMode);
+	const [fromOverride, setFromMode] = useState<"token" | "usd" | null>(null);
+	const [toOverride, setToMode] = useState<"token" | "usd" | null>(null);
+	const fromMode = fromOverride ?? defaultMode;
+	const toMode = toOverride ?? defaultMode;
 	const [slippage, setSlippage] = useState(0.005);
 	const [slippageOpen, setSlippageOpen] = useState(false);
 	const [orderType, setOrderType] = useState<OrderType>("market");
@@ -170,7 +172,7 @@ export function SwapCard() {
 		}
 	};
 	const toggleToMode = () =>
-		setToMode((m) => (m === "token" ? "usd" : "token"));
+		setToMode(toMode === "token" ? "usd" : "token");
 
 	// Max / Test report holdings in token units; fromAmount is denominated by
 	// fromMode, so convert before storing.
@@ -185,8 +187,8 @@ export function SwapCard() {
 		if (mode !== fromMode) {
 			setFromAmount(mode === "usd" ? trimUsd(fromUsd) : trim(fromUnits));
 		}
-		setFromMode(mode);
-		setToMode(mode);
+		setFromMode(null);
+		setToMode(null);
 	};
 
 	// Flip only swaps the chosen assets/chains; the entered amount stays put and
@@ -197,23 +199,13 @@ export function SwapCard() {
 		setToToken(fromToken);
 	};
 
-	// Apply the default denomination to both inputs on load and whenever the
-	// setting changes. Skip while an amount is being entered so a typed value
-	// isn't silently reinterpreted (it'll take effect on the next reset).
-	useEffect(() => {
-		if (Number(fromAmount) !== 0) return;
-		setFromMode(defaultMode);
-		setToMode(defaultMode);
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [defaultMode]);
-
 	// Clear tokens, amount, and denomination back to the default state.
 	const resetForm = () => {
 		setFromAmount("0");
 		setFromToken(null);
 		setToToken(null);
-		setFromMode(defaultMode);
-		setToMode(defaultMode);
+		setFromMode(null);
+		setToMode(null);
 	};
 	const isPristine =
 		fromToken === null && toToken === null && Number(fromAmount) === 0;
@@ -237,7 +229,13 @@ export function SwapCard() {
 		}
 		if (quote) {
 			setSubmitting(true);
-			void exec.run(quote);
+			void exec.run(quote).then((success) => {
+				setSubmitting(false);
+				if (success) {
+					resetForm();
+					exec.reset();
+				}
+			});
 			return;
 		}
 		// Live quote hasn't resolved — play the preview effect and reset.
@@ -248,34 +246,15 @@ export function SwapCard() {
 		}, 3000);
 	};
 
-	// Reflect real execution status: clear the form on success, drop the spinner
-	// when execution settles either way.
-	useEffect(() => {
-		if (exec.status === "success") {
-			resetForm();
-			setSubmitting(false);
-			exec.reset();
-		} else if (exec.status === "error") {
-			setSubmitting(false);
-		}
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [exec.status]);
-
-	// Latest from amount + mode for the global keyboard handler (avoids stale closures).
-	const stateRef = useRef(fromAmount);
-	stateRef.current = fromAmount;
-	const fromModeRef = useRef(fromMode);
-	fromModeRef.current = fromMode;
-
 	// Dollars are capped at 2 decimals; token amounts keep full precision.
 	const exceedsDecimals = (s: string) => {
-		if (fromModeRef.current !== "usd") return false;
+		if (fromMode !== "usd") return false;
 		const dot = s.indexOf(".");
 		return dot !== -1 && s.length - dot - 1 > 2;
 	};
 
 	const handleKey = (key: string) => {
-		const current = stateRef.current;
+		const current = fromAmount;
 		if (key === "back") {
 			setFromAmount(current.length <= 1 ? "0" : current.slice(0, -1));
 		} else if (key === ".") {
@@ -286,6 +265,11 @@ export function SwapCard() {
 			setFromAmount(next);
 		}
 	};
+
+	const onPhysicalKey = useEffectEvent(handleKey);
+	const onPasteAmount = useEffectEvent((next: string) => {
+		setFromAmount(fromMode === "usd" ? trimUsd(Number(next) || 0) : next);
+	});
 
 	// The physical keyboard / paste drive the active amount unless another
 	// field (e.g. the drawer search) is focused.
@@ -302,13 +286,13 @@ export function SwapCard() {
 		const onKeyDown = (e: KeyboardEvent) => {
 			if (e.metaKey || e.ctrlKey || e.altKey || inField()) return;
 			if (/^[0-9]$/.test(e.key)) {
-				handleKey(e.key);
+				onPhysicalKey(e.key);
 				e.preventDefault();
 			} else if (e.key === ".") {
-				handleKey(".");
+				onPhysicalKey(".");
 				e.preventDefault();
 			} else if (e.key === "Backspace") {
-				handleKey("back");
+				onPhysicalKey("back");
 				e.preventDefault();
 			}
 		};
@@ -318,11 +302,7 @@ export function SwapCard() {
 				.trim()
 				.replace(/,/g, "");
 			if (text !== "" && /^[0-9]*\.?[0-9]*$/.test(text)) {
-				const next = sanitizeAmount(text);
-				// Clamp pasted dollar values to 2 decimals.
-				setFromAmount(
-					fromModeRef.current === "usd" ? trimUsd(Number(next) || 0) : next,
-				);
+				onPasteAmount(sanitizeAmount(text));
 				e.preventDefault();
 			}
 		};
@@ -332,7 +312,6 @@ export function SwapCard() {
 			document.removeEventListener("keydown", onKeyDown);
 			document.removeEventListener("paste", onPaste);
 		};
-		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
 	return (

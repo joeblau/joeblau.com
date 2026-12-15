@@ -23,11 +23,6 @@ export function useSwapQuote(
 	debounceMs = 400,
 	refreshMs = 15000,
 ): SwapQuoteState {
-	const [state, setState] = useState<SwapQuoteState>({
-		quote: null,
-		loading: false,
-		error: null,
-	});
 	const seq = useRef(0);
 
 	const key =
@@ -43,13 +38,22 @@ export function useSwapQuote(
 				])
 			: null;
 
+	// A quote belongs to one request. Don't expose a previous pair's result while
+	// the next request is debouncing, or after the amount has been cleared.
+	const [previousKey, setPreviousKey] = useState(key);
+	const [state, setState] = useState<SwapQuoteState>({
+		quote: null,
+		loading: Boolean(key),
+		error: null,
+	});
+	if (previousKey !== key) {
+		setPreviousKey(key);
+		setState({ quote: null, loading: Boolean(key), error: null });
+	}
+
 	useEffect(() => {
-		if (!key || !request) {
-			setState({ quote: null, loading: false, error: null });
-			return;
-		}
 		const id = ++seq.current;
-		setState((s) => ({ ...s, loading: true, error: null }));
+		if (!key || !request) return;
 		const timer = setTimeout(() => {
 			getSwapQuote({ ...request, user: request.user || PREVIEW_USER })
 				.then((quote) => {

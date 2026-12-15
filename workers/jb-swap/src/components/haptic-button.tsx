@@ -1,8 +1,9 @@
 "use client";
 
 import type { ComponentProps } from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef } from "react";
 
+import { useHydrated } from "@/lib/use-hydrated";
 import { shouldUseHapticOverlay } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 
@@ -30,10 +31,7 @@ export function HapticButton({
 }: ComponentProps<"button"> & { wrapperClassName?: string }) {
 	const ref = useRef<HTMLButtonElement>(null);
 	const switchId = useId();
-	// Resolve out of render so SSR and the first client paint agree; flips true
-	// one tick after mount on iOS.
-	const [overlay, setOverlay] = useState(false);
-	useEffect(() => setOverlay(shouldUseHapticOverlay()), []);
+	const overlay = useHydrated() && shouldUseHapticOverlay();
 
 	return (
 		<span className={cn("relative", wrapperClassName)}>

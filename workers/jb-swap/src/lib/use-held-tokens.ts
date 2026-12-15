@@ -18,34 +18,28 @@ export function useHeldTokens(enabled: boolean): {
 	loading: boolean;
 } {
 	const { connected, evmAddress } = useWallet();
+	const address = enabled && connected ? evmAddress : null;
+	const [previousAddress, setPreviousAddress] = useState(address);
 	const [tokens, setTokens] = useState<TokenRow[] | null>(null);
-	const [loading, setLoading] = useState(false);
+	if (address !== previousAddress) {
+		setPreviousAddress(address);
+		setTokens(null);
+	}
 
 	useEffect(() => {
-		if (!enabled || !connected || !evmAddress) {
-			setTokens(null);
-			setLoading(false);
-			return;
-		}
+		if (!address) return;
 		let cancelled = false;
-		setLoading(true);
-		fetchEvmHeldTokens(evmAddress, relayTokens)
+		fetchEvmHeldTokens(address, relayTokens)
 			.then((held) => {
-				if (!cancelled) {
-					setTokens(held);
-					setLoading(false);
-				}
+				if (!cancelled) setTokens(held);
 			})
 			.catch(() => {
-				if (!cancelled) {
-					setTokens([]);
-					setLoading(false);
-				}
+				if (!cancelled) setTokens([]);
 			});
 		return () => {
 			cancelled = true;
 		};
-	}, [enabled, connected, evmAddress]);
+	}, [address]);
 
-	return { tokens, loading };
+	return { tokens, loading: Boolean(address) && tokens === null };
 }

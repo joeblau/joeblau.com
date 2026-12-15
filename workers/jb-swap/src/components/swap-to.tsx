@@ -59,8 +59,8 @@ export function SwapTo({
 	onToggleMode,
 	collapsed,
 }: SwapToProps) {
-	const box = useMeasuredHeight();
-	const height = box.height == null ? undefined : collapsed ? 0 : box.height;
+	const { ref, height: measuredHeight } = useMeasuredHeight();
+	const height = measuredHeight == null ? undefined : collapsed ? 0 : measuredHeight;
 	// Lifted out of TokenBox so the amount area below it can open the same
 	// picker — the whole card is one target for that.
 	const [pickerOpen, setPickerOpen] = useState(false);
@@ -93,7 +93,7 @@ export function SwapTo({
 			    the "from" field grows by exactly this block's height so the card's
 			    total height never changes. */}
 			<div className={AMOUNT_FIELD_TRANSITION} style={{ height }}>
-				<div ref={box.ref}>
+				<div ref={ref}>
 					<div className="relative">
 						{/* Full-area tap target behind a pass-through content layer.
 						    The card reads as one surface, so tapping the amount opens

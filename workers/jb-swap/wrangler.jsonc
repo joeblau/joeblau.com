@@ -1,6 +1,8 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "jb-swap",
+	// Keep next-themes' inline script self-contained when Wrangler bundles it.
+	"keep_names": false,
 	"main": ".open-next/worker.js",
 	"account_id": "2b04333c55d653550f69d1c732b92d98",
 	"compatibility_date": "2025-12-01",

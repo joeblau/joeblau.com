@@ -24,11 +24,11 @@ export function useExecuteSwap() {
 	const [progress, setProgress] = useState<ExecuteProgress | null>(null);
 
 	const run = useCallback(
-		async (quote: NormalizedQuote) => {
+		async (quote: NormalizedQuote): Promise<boolean> => {
 			setError(null);
 			if (!connected) {
 				connect();
-				return;
+				return false;
 			}
 			try {
 				setStatus("preparing");
@@ -36,9 +36,11 @@ export function useExecuteSwap() {
 				setStatus("executing");
 				await executeSwap(quote, wallet, setProgress);
 				setStatus("success");
+				return true;
 			} catch (e) {
 				setError(e instanceof Error ? e.message : "Transaction failed");
 				setStatus("error");
+				return false;
 			}
 		},
 		[connected, connect, getAdaptedWallet],

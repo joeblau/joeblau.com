@@ -6,9 +6,9 @@ import {
 	useCallback,
 	useContext,
 	useEffect,
-	useState,
 } from "react";
 
+import { usePersistentState } from "@/lib/use-persistent-state";
 import { defaultLocale, type Locale, messages } from "@/i18n";
 
 /** Shared with the old usePersistentState language key so saved prefs carry over. */
@@ -33,19 +33,8 @@ const LocaleContext = createContext<LocaleContextValue | null>(null);
  * used before, and read back after mount to stay SSR-safe.
  */
 export function LocaleProvider({ children }: { children: ReactNode }) {
-	const [locale, setLocaleState] = useState<Locale>(defaultLocale);
-
-	useEffect(() => {
-		try {
-			const stored = window.localStorage.getItem(STORAGE_KEY);
-			if (stored) {
-				const parsed = JSON.parse(stored) as Locale;
-				if (parsed in messages) setLocaleState(parsed);
-			}
-		} catch {
-			// ignore unavailable / malformed storage
-		}
-	}, []);
+	const [savedLocale, setLocale] = usePersistentState<Locale>(STORAGE_KEY, defaultLocale);
+	const locale = Object.hasOwn(messages, savedLocale) ? savedLocale : defaultLocale;
 
 	// Expose the locale on <html> so globals.css can swap the display font
 	// (Chinese / Korean use dedicated rounded CJK fonts). Reactive, so the font
@@ -53,15 +42,6 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
 	useEffect(() => {
 		document.documentElement.setAttribute("data-locale", locale);
 	}, [locale]);
-
-	const setLocale = useCallback((next: Locale) => {
-		setLocaleState(next);
-		try {
-			window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-		} catch {
-			// ignore write failures (quota, private mode)
-		}
-	}, []);
 
 	const t = useCallback(
 		(key: string, vars?: Vars) => {

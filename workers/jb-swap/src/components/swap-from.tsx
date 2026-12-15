@@ -67,8 +67,8 @@ export function SwapFrom({
 	receiveAddress,
 	receivePayload,
 }: SwapFromProps) {
-	const box = useMeasuredHeight();
-	const height = box.height ?? undefined;
+	const { ref, height: measuredHeight } = useMeasuredHeight();
+	const height = measuredHeight ?? undefined;
 	// Lifted out of TokenBox so the amount area below it can open the same
 	// picker — the whole card is one target for that.
 	const [pickerOpen, setPickerOpen] = useState(false);
@@ -100,7 +100,7 @@ export function SwapFrom({
 				className={cn("flex flex-col justify-center", AMOUNT_FIELD_TRANSITION)}
 				style={{ height }}
 			>
-				<div ref={box.ref}>
+				<div ref={ref}>
 					{genAddress ? (
 						// Receive view: QR + vertical address, formatted per asset.
 						// The $0 + units are hidden in this mode. CryptoAddress's own

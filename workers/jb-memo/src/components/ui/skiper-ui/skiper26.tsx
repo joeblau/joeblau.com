@@ -3,8 +3,9 @@
 import { motion } from "framer-motion";
 import { GripHorizontal } from "lucide-react";
 import { useTheme } from "next-themes";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useState } from "react";
 
+import { useHydrated } from "@/lib/use-hydrated";
 import { cn } from "@/lib/utils";
 
 const Skiper26 = () => {
@@ -458,18 +459,11 @@ export const useThemeToggle = ({
   blur?: boolean;
   gifUrl?: string;
 } = {}) => {
-  const { theme, setTheme, resolvedTheme } = useTheme();
-
-  const [isDark, setIsDark] = useState(false);
-
-  // Sync isDark state with resolved theme after hydration
-  useEffect(() => {
-    setIsDark(resolvedTheme === "dark");
-  }, [resolvedTheme]);
-
+  const { setTheme, resolvedTheme } = useTheme();
+  const isDark = useHydrated() && resolvedTheme === "dark";
   const styleId = "theme-transition-styles";
 
-  const updateStyles = useCallback((css: string, name: string) => {
+  const updateStyles = useCallback((css: string) => {
     if (typeof window === "undefined") return;
 
     let styleElement = document.getElementById(styleId) as HTMLStyleElement;
@@ -483,111 +477,25 @@ export const useThemeToggle = ({
     styleElement.textContent = css;
   }, []);
 
-  const toggleTheme = useCallback(() => {
-    setIsDark(!isDark);
-
-    const animation = createAnimation(variant, start, blur, gifUrl);
-
-    updateStyles(animation.css, animation.name);
-
+  const applyTheme = useCallback((theme: "light" | "dark" | "system") => {
     if (typeof window === "undefined") return;
 
-    const switchTheme = () => {
-      setTheme(theme === "light" ? "dark" : "light");
-    };
-
-    if (!document.startViewTransition) {
+    updateStyles(createAnimation(variant, start, blur, gifUrl).css);
+    const switchTheme = () => setTheme(theme);
+    if (document.startViewTransition) {
+      document.startViewTransition(switchTheme);
+    } else {
       switchTheme();
-      return;
     }
-
-    document.startViewTransition(switchTheme);
-  }, [
-    theme,
-    setTheme,
-    variant,
-    start,
-    blur,
-    gifUrl,
-    updateStyles,
-    isDark,
-    setIsDark,
-  ]);
-
-  const setCrazyLightTheme = useCallback(() => {
-    setIsDark(false);
-
-    const animation = createAnimation(variant, start, blur, gifUrl);
-
-    updateStyles(animation.css, animation.name);
-
-    if (typeof window === "undefined") return;
-
-    const switchTheme = () => {
-      setTheme("light");
-    };
-
-    if (!document.startViewTransition) {
-      switchTheme();
-      return;
-    }
-
-    document.startViewTransition(switchTheme);
-  }, [setTheme, variant, start, blur, gifUrl, updateStyles, setIsDark]);
-
-  const setCrazyDarkTheme = useCallback(() => {
-    setIsDark(true);
-
-    const animation = createAnimation(variant, start, blur, gifUrl);
-
-    updateStyles(animation.css, animation.name);
-
-    if (typeof window === "undefined") return;
-
-    const switchTheme = () => {
-      setTheme("dark");
-    };
-
-    if (!document.startViewTransition) {
-      switchTheme();
-      return;
-    }
-
-    document.startViewTransition(switchTheme);
-  }, [setTheme, variant, start, blur, gifUrl, updateStyles, setIsDark]);
-
-  const setCrazySystemTheme = useCallback(() => {
-    if (typeof window === "undefined") return;
-
-    // Check system preference for dark mode
-    const prefersDark = window.matchMedia(
-      "(prefers-color-scheme: dark)",
-    ).matches;
-    setIsDark(prefersDark);
-
-    const animation = createAnimation(variant, start, blur, gifUrl);
-
-    updateStyles(animation.css, animation.name);
-
-    const switchTheme = () => {
-      setTheme("system");
-    };
-
-    if (!document.startViewTransition) {
-      switchTheme();
-      return;
-    }
-
-    document.startViewTransition(switchTheme);
-  }, [setTheme, variant, start, blur, gifUrl, updateStyles, setIsDark]);
+  }, [setTheme, variant, start, blur, gifUrl, updateStyles]);
 
   return {
     isDark,
-    setIsDark,
-    toggleTheme,
-    setCrazyLightTheme,
-    setCrazyDarkTheme,
-    setCrazySystemTheme,
+    setIsDark: (dark: boolean) => setTheme(dark ? "dark" : "light"),
+    toggleTheme: () => applyTheme(isDark ? "light" : "dark"),
+    setCrazyLightTheme: () => applyTheme("light"),
+    setCrazyDarkTheme: () => applyTheme("dark"),
+    setCrazySystemTheme: () => applyTheme("system"),
   };
 };
 

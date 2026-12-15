@@ -5,8 +5,8 @@ let _hapticOverlay: boolean | null = null;
  * works. Used to gate the invisible haptic overlay so it never renders on
  * desktop/Android (where it would only add a transparent layer and could
  * swallow `:hover`). Memoized and SSR-safe (returns false when `navigator`
- * is undefined). NEVER call at module load — call it from an effect so the
- * server and first client paint agree.
+ * is undefined). Check only after hydration so the server
+ * and first client paint agree.
  */
 export function shouldUseHapticOverlay(): boolean {
 	if (_hapticOverlay !== null) return _hapticOverlay;

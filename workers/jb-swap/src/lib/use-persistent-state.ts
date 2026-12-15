@@ -1,27 +1,28 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useHydrated } from "./use-hydrated";
 
-/**
- * useState that mirrors its value into localStorage under `key`. SSR-safe: the
- * first client render uses `initial` (matching the server), then the stored
- * value is read in after mount, so there's no hydration mismatch. Subsequent
- * changes are written back. Reads/writes are wrapped so private-mode or quota
- * failures degrade to plain in-memory state.
- */
+function readValue<T>(key: string, initial: T) {
+	if (typeof window === "undefined") return initial;
+	try {
+		const stored = window.localStorage.getItem(key);
+		if (stored !== null) return JSON.parse(stored) as T;
+	} catch {
+		// Keep the default if storage is unavailable or malformed.
+	}
+	return initial;
+}
+
+/** Persist a preference while keeping the server and first client render in sync. */
 export function usePersistentState<T>(key: string, initial: T) {
-	const [value, setValue] = useState<T>(initial);
-	const [hydrated, setHydrated] = useState(false);
-
-	useEffect(() => {
-		try {
-			const stored = window.localStorage.getItem(key);
-			if (stored !== null) setValue(JSON.parse(stored) as T);
-		} catch {
-			// Ignore unavailable / malformed storage.
-		}
-		setHydrated(true);
-	}, [key]);
+	const hydrated = useHydrated();
+	const [value, setValue] = useState(() => readValue(key, initial));
+	const [previousKey, setPreviousKey] = useState(key);
+	if (previousKey !== key) {
+		setPreviousKey(key);
+		setValue(() => readValue(key, initial));
+	}
 
 	useEffect(() => {
 		if (!hydrated) return;
@@ -32,5 +33,5 @@ export function usePersistentState<T>(key: string, initial: T) {
 		}
 	}, [key, value, hydrated]);
 
-	return [value, setValue] as const;
+	return [hydrated ? value : initial, setValue] as const;
 }

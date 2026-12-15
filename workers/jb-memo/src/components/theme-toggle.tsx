@@ -1,7 +1,6 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { useEffect, useState } from "react";
 
 import { useThemeToggle } from "@/components/ui/skiper-ui/skiper26";
 import { cn } from "@/lib/utils";
@@ -9,18 +8,11 @@ import { cn } from "@/lib/utils";
 // Circular sun/moon button (skiper4 design) driving skiper26's full-page
 // circle-blur theme transition, wired to next-themes.
 export function ThemeToggle() {
-  const { isDark, toggleTheme } = useThemeToggle({
+  const { isDark: dark, toggleTheme } = useThemeToggle({
     variant: "circle",
     start: "center",
     blur: true,
   });
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  const dark = mounted && isDark;
 
   return (
     <button

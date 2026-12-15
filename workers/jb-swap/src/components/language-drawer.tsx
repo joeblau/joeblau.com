@@ -4,6 +4,7 @@ import { Check, ChevronRight, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { HapticButton } from "@/components/haptic-button";
+import type { Locale } from "@/i18n";
 import { useTranslations } from "@/i18n/locale-provider";
 import { cn } from "@/lib/utils";
 
@@ -20,7 +21,7 @@ import { cn } from "@/lib/utils";
 
 export interface Language {
 	/** BCP-47 code used as the stable key / persisted value. */
-	code: string;
+	code: Locale;
 	/** Endonym shown to the user. */
 	name: string;
 	/** English name, kept searchable so "Spanish" finds "Español". */
@@ -110,7 +111,7 @@ export function LanguagePanel({
 	onSelect,
 }: {
 	value: string;
-	onSelect: (code: string) => void;
+	onSelect: (code: Locale) => void;
 }) {
 	const t = useTranslations();
 	const [query, setQuery] = useState("");

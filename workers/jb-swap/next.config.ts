@@ -1,12 +1,6 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-	eslint: {
-		ignoreDuringBuilds: true,
-	},
-	typescript: {
-		ignoreBuildErrors: true,
-	},
 	webpack: (config) => {
 		// `ox` (pulled in transitively by Privy/viem) uses a dynamic require
 		// expression that webpack flags as "Critical dependency". It's benign —

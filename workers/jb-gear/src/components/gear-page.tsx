@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useMemo } from "react";
-import { gearItems, type Category } from "@/lib/data/gear";
+import { gearItems } from "@/lib/data/gear";
 import { CategoryFilter } from "@/components/category-filter";
 import { ViewToggle, type ViewMode } from "@/components/view-toggle";
 import { GearGrid } from "@/components/gear-grid";

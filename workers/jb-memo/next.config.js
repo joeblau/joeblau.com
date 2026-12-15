@@ -1,8 +1,5 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
-  typescript: {
-    ignoreBuildErrors: true,
-  },
   webpack: (config) => {
     // Import *.md files as raw strings, inlined into the bundle at build time.
     // This keeps the memo content out of the runtime filesystem (unavailable on
