@@ -1,37 +1,21 @@
 "use client";
 
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import { HapticButton } from "@/components/haptic-button";
 import { useTranslations } from "@/i18n/locale-provider";
 import type { TokenRow } from "@/lib/token-row";
+import { createSheetLoader } from "@/lib/preload";
 import { cn } from "@/lib/utils";
 
 export { price, tokenKey, type TokenRow } from "@/lib/token-row";
 
 type Variant = "from" | "to";
 
-let sheetModulePromise: Promise<typeof import("./token-drawer-sheet")> | null =
-	null;
-
-function loadTokenDrawerSheet() {
-	if (!sheetModulePromise) {
-		sheetModulePromise = import("./token-drawer-sheet");
-	}
-	return sheetModulePromise;
-}
-
-export function preloadTokenDrawerSheet(): void {
-	void loadTokenDrawerSheet();
-}
-
-const LazyTokenDrawerSheet = lazy(() =>
-	loadTokenDrawerSheet().then((m) => ({ default: m.TokenDrawerSheet })),
+const { preload: preloadTokenDrawerSheet, useSheet } = createSheetLoader(
+	() => import("./token-drawer-sheet"),
 );
-
-const LazySelectedHeader = lazy(() =>
-	loadTokenDrawerSheet().then((m) => ({ default: m.SelectedHeader })),
-);
+export { preloadTokenDrawerSheet };
 
 export function TokenBox({
 	variant,
@@ -135,7 +119,7 @@ export function TokenBox({
 			? recipientAddress.trim()
 			: walletAddress;
 
-	const shouldMountSheet = everOpened || open;
+	const sheet = useSheet(open || !!selected, setOpen);
 
 	return (
 		<>
@@ -158,22 +142,20 @@ export function TokenBox({
 					/>
 				</div>
 				<div className="pointer-events-none relative flex min-h-[3.75rem] flex-col justify-center">
-					{selected ? (
+					{selected && sheet ? (
 						<div key="selected" className="animate-fade-in">
-							<Suspense fallback={null}>
-								<LazySelectedHeader
-									variant={variant}
-									token={selected}
-									displayAddress={headerDisplayAddress}
-									onSetAmount={onSetAmount}
-									onSetMax={onSetMax}
-									slippage={slippage}
-									fee={fee}
-									feeLoading={feeLoading}
-									onOpenSlippage={onOpenSlippage}
-									disabled={disabled}
-								/>
-							</Suspense>
+							<sheet.SelectedHeader
+								variant={variant}
+								token={selected}
+								displayAddress={headerDisplayAddress}
+								onSetAmount={onSetAmount}
+								onSetMax={onSetMax}
+								slippage={slippage}
+								fee={fee}
+								feeLoading={feeLoading}
+								onOpenSlippage={onOpenSlippage}
+								disabled={disabled}
+							/>
 						</div>
 					) : (
 						<div key="placeholder">
@@ -189,29 +171,27 @@ export function TokenBox({
 				</div>
 			</div>
 
-			{shouldMountSheet && (
-				<Suspense fallback={null}>
-					<LazyTokenDrawerSheet
-						variant={variant}
-						label={label}
-						open={open}
-						onOpenChange={setOpen}
-						selected={selected}
-						onSelect={onSelect}
-						connected={connected}
-						hasEvmWallet={hasEvmWallet}
-						heldTokens={heldTokens}
-						heldLoading={heldLoading}
-						walletAddress={walletAddress}
-						recipientAddress={recipientAddress}
-						onRecipientAddressChange={onRecipientAddressChange}
-						recipientInvalid={recipientInvalid}
-						onConnect={onConnect}
-						onDisconnect={onDisconnect}
-						genAddress={genAddress}
-						onToggleGenAddress={onToggleGenAddress}
-					/>
-				</Suspense>
+			{(everOpened || open) && sheet && (
+				<sheet.TokenDrawerSheet
+					variant={variant}
+					label={label}
+					open={open}
+					onOpenChange={setOpen}
+					selected={selected}
+					onSelect={onSelect}
+					connected={connected}
+					hasEvmWallet={hasEvmWallet}
+					heldTokens={heldTokens}
+					heldLoading={heldLoading}
+					walletAddress={walletAddress}
+					recipientAddress={recipientAddress}
+					onRecipientAddressChange={onRecipientAddressChange}
+					recipientInvalid={recipientInvalid}
+					onConnect={onConnect}
+					onDisconnect={onDisconnect}
+					genAddress={genAddress}
+					onToggleGenAddress={onToggleGenAddress}
+				/>
 			)}
 		</>
 	);

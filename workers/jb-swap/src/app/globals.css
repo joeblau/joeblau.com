@@ -381,7 +381,20 @@
   }
 }
 
+/* Shorten Vaul's entrance and exit without changing drag transitions. */
+[data-vaul-drawer][data-vaul-drawer-direction="bottom"][data-vaul-snap-points="false"],
+[data-vaul-overlay][data-vaul-snap-points="false"][data-state] {
+  animation-duration: 220ms;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  [data-vaul-drawer][data-vaul-drawer-direction="bottom"][data-vaul-snap-points="false"][data-state][data-vaul-animate] {
+    animation: none;
+  }
+  [data-vaul-overlay][data-vaul-snap-points="false"][data-state] {
+    animation-duration: 100ms;
+  }
+
   .animate-swap-enter,
   .animate-fade-in,
   .animate-panel-in-right,

@@ -62,6 +62,16 @@ export function AppMenuSheet({
 	// +1 = forward push (slide in from the right), -1 = back pop.
 	const [direction, setDirection] = useState(1);
 
+	// Reset on open so the outgoing panel stays visible throughout its exit.
+	const [prevOpen, setPrevOpen] = useState(open);
+	if (prevOpen !== open) {
+		setPrevOpen(open);
+		if (open) {
+			setDirection(1);
+			setView("menu");
+		}
+	}
+
 	const go = (next: View) => {
 		const dir = next === "menu" ? -1 : 1;
 		setDirection(dir);
@@ -69,17 +79,7 @@ export function AppMenuSheet({
 	};
 
 	return (
-		<Drawer.Root
-			open={open}
-			onOpenChange={onOpenChange}
-			onAnimationEnd={(isOpen) => {
-				// Reset to the root menu only after the close animation completes.
-				if (!isOpen) {
-					setDirection(1);
-					setView("menu");
-				}
-			}}
-		>
+		<Drawer.Root open={open} onOpenChange={onOpenChange}>
 			<Drawer.Portal>
 				<Drawer.Overlay className="fixed inset-0 z-50 bg-black/60" />
 				<Drawer.Content

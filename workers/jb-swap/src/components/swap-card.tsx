@@ -10,7 +10,7 @@ import {
 	useState,
 } from "react";
 
-import { AppMenu } from "@/components/app-menu";
+import { AppMenu, preloadAppMenuSheet } from "@/components/app-menu";
 import { HapticButton } from "@/components/haptic-button";
 import { ArrowUpDownIcon, RotateCcwIcon } from "@/components/icons";
 import { MobileKeypad } from "@/components/keypad";
@@ -23,6 +23,7 @@ import {
 } from "@/components/swap-field";
 import { SwapFrom } from "@/components/swap-from";
 import { SwapTo } from "@/components/swap-to";
+import { preloadTokenDrawerSheet } from "@/components/token-drawer";
 import { useTranslations } from "@/i18n/locale-provider";
 import {
 	type Denomination,
@@ -30,6 +31,7 @@ import {
 	isDenomination,
 } from "@/lib/denomination";
 import { isValidAddressForVm } from "@/lib/evm-address";
+import { createSheetLoader, preloadWhenIdle } from "@/lib/preload";
 import {
 	getDeadAddress,
 	MAX_SLIPPAGE_FRACTION,
@@ -44,13 +46,12 @@ import { useExecuteSwap } from "@/lib/use-execute-swap";
 import { invalidateHeldTokens, useHeldTokens } from "@/lib/use-held-tokens";
 import { usePersistentState } from "@/lib/use-persistent-state";
 import { PREVIEW_USER, useSwapQuote } from "@/lib/use-swap-quote";
+import { preloadVolumeRanking } from "@/lib/use-volume-ranking";
 import { useWallet } from "@/lib/use-wallet";
 import { cn } from "@/lib/utils";
 
-const LazySlippageDrawer = lazy(() =>
-	import("@/components/slippage-drawer").then((m) => ({
-		default: m.SlippageDrawer,
-	})),
+const slippageSheet = createSheetLoader(
+	() => import("@/components/slippage-drawer"),
 );
 
 const LazyAppleBorderGradient = lazy(() =>
@@ -208,6 +209,25 @@ export function SwapCard() {
 		setSlippageOpen(next);
 	}, []);
 
+	const slippageModule = slippageSheet.useSheet(
+		slippageOpen,
+		handleSlippageOpenChange,
+	);
+
+	useEffect(
+		() =>
+			preloadWhenIdle(() => {
+				preloadVolumeRanking();
+				preloadTokenDrawerSheet();
+				preloadAppMenuSheet();
+			}),
+		[],
+	);
+
+	useEffect(() => {
+		if (toToken) return preloadWhenIdle(slippageSheet.preload);
+	}, [toToken]);
+
 	// Real wallet connection via Privy (external EVM/SVM wallets only).
 	const {
 		connected,
@@ -226,11 +246,17 @@ export function SwapCard() {
 	// Mutually exclusive From / To drawer setters so ⌘F and ⌘K never stack drawers.
 	const handleFromOpenChange = useCallback((next: boolean) => {
 		setFromOpen(next);
-		if (next) setToOpen(false);
+		if (next) {
+			preloadVolumeRanking();
+			setToOpen(false);
+		}
 	}, []);
 	const handleToOpenChange = useCallback((next: boolean) => {
 		setToOpen(next);
-		if (next) setFromOpen(false);
+		if (next) {
+			preloadVolumeRanking();
+			setFromOpen(false);
+		}
 	}, []);
 
 	// Exit generate-address mode automatically once a wallet connects so the user
@@ -809,15 +835,13 @@ export function SwapCard() {
 				</HapticButton>
 			</div>
 
-			{(everSlippageOpen || slippageOpen) && (
-				<Suspense fallback={null}>
-					<LazySlippageDrawer
-						open={slippageOpen}
-						onOpenChange={handleSlippageOpenChange}
-						value={slippage}
-						onChange={setSlippage}
-					/>
-				</Suspense>
+			{(everSlippageOpen || slippageOpen) && slippageModule && (
+				<slippageModule.SlippageDrawer
+					open={slippageOpen}
+					onOpenChange={handleSlippageOpenChange}
+					value={slippage}
+					onChange={setSlippage}
+				/>
 			)}
 
 			{submitting && (

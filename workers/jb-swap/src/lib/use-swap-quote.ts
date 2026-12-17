@@ -116,6 +116,10 @@ export function useSwapQuote(
 		const reqSnapshot = requestRef.current;
 		if (!reqSnapshot) return;
 
+		// Load the SDK during the debounce. The timer still owns the request
+		// and retries the import if this speculative load failed.
+		if (!quoteModulePromise) void loadQuoteModule().catch(() => {});
+
 		const timer = setTimeout(() => {
 			if (cancelled || activeKeyRef.current !== key) return;
 			initialInFlightRef.current = true;

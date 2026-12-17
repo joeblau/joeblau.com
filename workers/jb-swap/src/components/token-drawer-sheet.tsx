@@ -13,6 +13,8 @@ import {
 } from "lucide-react";
 import {
 	Fragment,
+	memo,
+	useCallback,
 	useEffect,
 	useEffectEvent,
 	useMemo,
@@ -28,6 +30,7 @@ import { ConnectWalletControl } from "@/components/wallet-connect";
 import { useTranslations } from "@/i18n/locale-provider";
 import { extractEvmAddress, isValidSolanaAddress } from "@/lib/evm-address";
 import { MAX_SLIPPAGE_FRACTION } from "@/lib/relay/constants";
+import type { RelayChainOption } from "@/lib/relay/token-list";
 import type { RelayVmType } from "@/lib/relay/types";
 import { formatPlainDecimal, formatSignedUsd } from "@/lib/relay/units";
 import {
@@ -43,8 +46,12 @@ import { cn } from "@/lib/utils";
 export type TokenBoxVariant = "from" | "to";
 
 const AVATAR_COLORS = ["#7dd3fc", "#3b82f6", "#2563eb", "#1e3a8a", "#0ea5e9"];
-const INITIAL_VISIBLE_ROWS = 60;
-const VISIBLE_ROWS_STEP = 80;
+
+/** A whole viewport at the row's 60px minimum, leaving the header and
+ * inter-row gaps as overscan. Keep at least one page on short screens. */
+function rowsPerPage() {
+	return typeof window === "undefined" ? 12 : Math.max(12, Math.ceil(window.innerHeight / 60));
+}
 
 /** Shorten a wallet address (EVM or Solana) to `1234…wxyz` for display. */
 function truncateAddress(addr: string) {
@@ -315,6 +322,109 @@ export function SelectedHeader({
 	);
 }
 
+const ChainFilters = memo(function ChainFilters({
+	chains,
+	activeChainId,
+	onSelect,
+}: {
+	chains: RelayChainOption[];
+	activeChainId: number | null;
+	onSelect: (chainId: number | null) => void;
+}) {
+	const t = useTranslations();
+	return (
+		<div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+			<button
+				type="button"
+				onClick={() => onSelect(null)}
+				className={cn(
+					"flex shrink-0 cursor-pointer items-center gap-2 rounded-full py-2 pl-2 pr-4 text-sm font-semibold transition-colors",
+					activeChainId === null
+						? "bg-foreground text-background"
+						: "bg-foreground/[0.06] text-foreground hover:bg-foreground/10",
+				)}
+			>
+				<span className="size-6 rounded-full border-2 border-current" />
+				{t("tokenDrawer.filter.all")}
+			</button>
+			{chains.map((c) => (
+				<button
+					key={c.chainId}
+					type="button"
+					onClick={() => onSelect(c.chainId)}
+					className={cn(
+						"flex shrink-0 cursor-pointer items-center gap-2 rounded-full py-2 pl-2 pr-4 text-sm font-semibold transition-colors",
+						activeChainId === c.chainId
+							? "bg-foreground text-background"
+							: "bg-foreground/[0.06] text-foreground hover:bg-foreground/10",
+					)}
+				>
+					{/* eslint-disable-next-line @next/next/no-img-element */}
+					<img
+						src={c.icon}
+						alt=""
+						loading="lazy"
+						decoding="async"
+						referrerPolicy="no-referrer"
+						className="size-6 rounded-full bg-background object-cover"
+					/>
+					{c.name}
+				</button>
+			))}
+		</div>
+	);
+});
+
+const TokenOption = memo(function TokenOption({
+	token,
+	active,
+	isSelected,
+	onSelect,
+}: {
+	token: TokenRow;
+	active: boolean;
+	isSelected: boolean;
+	onSelect: (token: TokenRow) => void;
+}) {
+	const t = useTranslations();
+	return (
+		<HapticButton
+			type="button"
+			data-active={active}
+			wrapperClassName="mb-2 block w-full"
+			onClick={() => onSelect(token)}
+			className={cn(
+				"flex w-full cursor-pointer items-center gap-3 rounded-full py-2 pl-2 pr-4 text-left transition-colors",
+				active
+					? "bg-foreground/10"
+					: "hover:bg-foreground/10",
+				isSelected && "opacity-50",
+			)}
+		>
+			<TokenIcon token={token} />
+			<div className="min-w-0 flex-1">
+				<p className="font-semibold text-foreground">
+					{token.name}
+				</p>
+				<p className="text-sm text-muted-foreground">
+					{token.chain}
+					{isSelected ? t("tokenDrawer.row.selectedSuffix") : ""}
+				</p>
+			</div>
+			{Number.parseFloat(token.amount) > 0 && (
+				<div className="text-right">
+					<p className="font-semibold text-foreground">
+						<TokenAmount value={token.amount} />
+					</p>
+					<p className="text-sm text-muted-foreground">
+						{token.usd}
+					</p>
+				</div>
+			)}
+		</HapticButton>
+	);
+});
+
 export interface TokenDrawerSheetProps {
 	variant: TokenBoxVariant;
 	label: string;
@@ -361,7 +471,7 @@ export function TokenDrawerSheet({
 	const direction = variant === "from" ? "withdraw" : "deposit";
 
 	const [activeIndex, setActiveIndex] = useState(0);
-	const [visibleCount, setVisibleCount] = useState(INITIAL_VISIBLE_ROWS);
+	const [visibleCount, setVisibleCount] = useState(rowsPerPage);
 	const [query, setQuery] = useState("");
 	const [activeChainId, setActiveChainId] = useState<number | null>(null);
 	const [scanning, setScanning] = useState(false);
@@ -374,25 +484,38 @@ export function TokenDrawerSheet({
 			if (scanning) setScanning(false);
 		} else {
 			setActiveIndex(0);
-			setVisibleCount(INITIAL_VISIBLE_ROWS);
+			setVisibleCount(rowsPerPage());
 		}
 	}
 
 	const searchRef = useRef<HTMLInputElement>(null);
 	const listRef = useRef<HTMLDivElement>(null);
 
+	useEffect(() => {
+		if (!open) return;
+		const onResize = () => {
+			const page = rowsPerPage();
+			setVisibleCount((count) => Math.max(count, page));
+		};
+		window.addEventListener("resize", onResize);
+		return () => window.removeEventListener("resize", onResize);
+	}, [open]);
+
 	const isConnectedHeldView = variant === "from" && Boolean(connected);
 	const isSolanaOnlyFrom = isConnectedHeldView && !hasEvmWallet;
 
-	// Focus the search field on desktop pointers only (skip coarse-pointer tablets/phones).
-	useEffect(() => {
-		if (!open) return;
-		if (!window.matchMedia("(min-width: 768px) and (pointer: fine)").matches) {
-			return;
-		}
-		const timer = setTimeout(() => searchRef.current?.focus(), 150);
-		return () => clearTimeout(timer);
-	}, [open]);
+	// The portal can mount after this component or stay mounted through a quick
+	// reopen. Focus at either point, without bringing up a mobile keyboard.
+	const attachSearch = useCallback(
+		(input: HTMLInputElement | null) => {
+			searchRef.current = input;
+			if (!input || !open) return;
+			if (window.matchMedia("(min-width: 768px) and (pointer: fine)").matches) {
+				input.focus({ preventScroll: true });
+			}
+		},
+		[open],
+	);
 
 	const catalog = useMemo(
 		() => (open ? getRelayRankedCatalog(volumeData, direction) : null),
@@ -433,18 +556,45 @@ export function TokenDrawerSheet({
 			? 0
 			: Math.min(activeIndex, displayList.length - 1);
 
+	// Always mount the highlighted row, even for batched key repeats.
+	const rowCount = Math.max(visibleCount, clampedActiveIndex + 1);
 	const visibleRows = useMemo(
-		() => displayList.slice(0, visibleCount),
-		[displayList, visibleCount],
+		() => displayList.slice(0, rowCount),
+		[displayList, rowCount],
 	);
+
+	const showMore = () => {
+		if (rowCount >= displayList.length) return;
+		// Grow in larger batches during a long scroll so traversing hundreds
+		// of results doesn't force a full list reconciliation every few rows.
+		const step = Math.min(80, rowCount * 2);
+		setVisibleCount(Math.min(displayList.length, rowCount + step));
+	};
 
 	const selectedKey = selected !== null ? tokenKey(selected) : null;
 
-	const selectToken = (tok: TokenRow) => {
-		onOpenChange(false);
-		setQuery("");
-		onSelect?.(tok);
-	};
+	const resetList = useCallback(() => {
+		listRef.current?.scrollTo({ top: 0 });
+		setActiveIndex(0);
+		setVisibleCount(rowsPerPage());
+	}, []);
+
+	const selectChain = useCallback(
+		(chainId: number | null) => {
+			setActiveChainId(chainId);
+			resetList();
+		},
+		[resetList],
+	);
+
+	const selectToken = useCallback(
+		(tok: TokenRow) => {
+			onOpenChange(false);
+			setQuery("");
+			onSelect?.(tok);
+		},
+		[onOpenChange, onSelect],
+	);
 
 	// Keyboard navigation while open: never hijack Enter inside the "To" address
 	// input, inside buttons (chain chips / cancel / close), or while Privy's modal is open.
@@ -461,15 +611,8 @@ export function TokenDrawerSheet({
 
 		if (e.key === "ArrowDown") {
 			e.preventDefault();
-			setActiveIndex((i) => {
-				const next = Math.max(0, Math.min(i + 1, displayList.length - 1));
-				if (next >= visibleCount - 5 && visibleCount < displayList.length) {
-					setVisibleCount((c) =>
-						Math.min(displayList.length, c + VISIBLE_ROWS_STEP),
-					);
-				}
-				return next;
-			});
+			if (clampedActiveIndex + 1 >= rowCount - 5) showMore();
+			setActiveIndex((i) => Math.max(0, Math.min(i + 1, displayList.length - 1)));
 		} else if (e.key === "ArrowUp") {
 			e.preventDefault();
 			setActiveIndex((i) =>
@@ -500,11 +643,8 @@ export function TokenDrawerSheet({
 
 	const handleListScroll = () => {
 		const el = listRef.current;
-		if (!el || visibleCount >= displayList.length) return;
-		if (el.scrollTop + el.clientHeight >= el.scrollHeight - 240) {
-			setVisibleCount((c) =>
-				Math.min(displayList.length, c + VISIBLE_ROWS_STEP),
-			);
+		if (el && el.scrollTop + el.clientHeight >= el.scrollHeight - 240) {
+			showMore();
 		}
 	};
 
@@ -637,14 +777,13 @@ export function TokenDrawerSheet({
 						<div className="flex items-center gap-3 rounded-2xl bg-foreground/[0.06] px-4 py-3">
 							<Search className="size-5 shrink-0 text-muted-foreground" />
 							<input
-								ref={searchRef}
+								ref={attachSearch}
 								type="text"
 								value={query}
 								maxLength={128}
 								onChange={(e) => {
 									setQuery(e.target.value);
-									setActiveIndex(0);
-									setVisibleCount(INITIAL_VISIBLE_ROWS);
+									resetList();
 								}}
 								placeholder={t("tokenDrawer.input.searchPlaceholder")}
 								className="flex-1 bg-transparent text-base text-foreground placeholder:text-muted-foreground focus:outline-none"
@@ -652,53 +791,11 @@ export function TokenDrawerSheet({
 						</div>
 
 						{sortedChains.length > 0 && (
-							<div className="-mx-3 flex gap-2 overflow-x-auto px-3 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-								<button
-									type="button"
-									onClick={() => {
-										setActiveChainId(null);
-										setActiveIndex(0);
-										setVisibleCount(INITIAL_VISIBLE_ROWS);
-									}}
-									className={cn(
-										"flex shrink-0 cursor-pointer items-center gap-2 rounded-full py-2 pl-2 pr-4 text-sm font-semibold transition-colors",
-										activeChainId === null
-											? "bg-foreground text-background"
-											: "bg-foreground/[0.06] text-foreground hover:bg-foreground/10",
-									)}
-								>
-									<span className="size-6 rounded-full border-2 border-current" />
-									{t("tokenDrawer.filter.all")}
-								</button>
-								{sortedChains.map((c) => (
-									<button
-										key={c.chainId}
-										type="button"
-										onClick={() => {
-											setActiveChainId(c.chainId);
-											setActiveIndex(0);
-											setVisibleCount(INITIAL_VISIBLE_ROWS);
-										}}
-										className={cn(
-											"flex shrink-0 cursor-pointer items-center gap-2 rounded-full py-2 pl-2 pr-4 text-sm font-semibold transition-colors",
-											activeChainId === c.chainId
-												? "bg-foreground text-background"
-												: "bg-foreground/[0.06] text-foreground hover:bg-foreground/10",
-										)}
-									>
-										{/* eslint-disable-next-line @next/next/no-img-element */}
-										<img
-											src={c.icon}
-											alt=""
-											loading="lazy"
-											decoding="async"
-											referrerPolicy="no-referrer"
-											className="size-6 rounded-full bg-background object-cover"
-										/>
-										{c.name}
-									</button>
-								))}
-							</div>
+							<ChainFilters
+								chains={sortedChains}
+								activeChainId={activeChainId}
+								onSelect={selectChain}
+							/>
 						)}
 					</div>
 
@@ -732,40 +829,12 @@ export function TokenDrawerSheet({
 											{t("tokenDrawer.section.all")}
 										</div>
 									)}
-									<HapticButton
-										type="button"
-										data-active={i === clampedActiveIndex}
-										wrapperClassName="mb-2 block w-full"
-										onClick={() => selectToken(token)}
-										className={cn(
-											"flex w-full cursor-pointer items-center gap-3 rounded-full py-2 pl-2 pr-4 text-left transition-colors",
-											i === clampedActiveIndex
-												? "bg-foreground/10"
-												: "hover:bg-foreground/10",
-											isSelected && "opacity-50",
-										)}
-									>
-										<TokenIcon token={token} />
-										<div className="min-w-0 flex-1">
-											<p className="font-semibold text-foreground">
-												{token.name}
-											</p>
-											<p className="text-sm text-muted-foreground">
-												{token.chain}
-												{isSelected ? t("tokenDrawer.row.selectedSuffix") : ""}
-											</p>
-										</div>
-										{Number.parseFloat(token.amount) > 0 && (
-											<div className="text-right">
-												<p className="font-semibold text-foreground">
-													<TokenAmount value={token.amount} />
-												</p>
-												<p className="text-sm text-muted-foreground">
-													{token.usd}
-												</p>
-											</div>
-										)}
-									</HapticButton>
+									<TokenOption
+										token={token}
+										active={i === clampedActiveIndex}
+										isSelected={isSelected}
+										onSelect={selectToken}
+									/>
 								</Fragment>
 							);
 						})}

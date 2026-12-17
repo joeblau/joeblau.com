@@ -37,6 +37,57 @@ const ZORA_CATALOG: TokenRow[] = [
 ];
 
 describe("fetchEvmHeldTokens Multicall3 native batching", () => {
+	test("prices fast chains before slower RPCs finish and retains chain order on ties", async () => {
+		clearTokenPriceCache();
+		const originalFetch = globalThis.fetch;
+		const events: string[] = [];
+		let releaseLinea!: () => void;
+		const priceStarted = new Promise<void>((resolve) => {
+			releaseLinea = resolve;
+		});
+
+		try {
+			globalThis.fetch = Object.assign(
+				async (input: RequestInfo | URL, init?: RequestInit) => {
+					const url = new URL(String(input));
+					if (url.pathname === "/currencies/token/price") {
+						events.push(`price ${url.searchParams.get("chainId")}`);
+						releaseLinea();
+						return Response.json({ price: 2000 });
+					}
+					if (url.hostname === "linea-rpc.publicnode.com") {
+						// Bound the wait so a sequential implementation fails cleanly.
+						await Promise.race([priceStarted, Bun.sleep(1000)]);
+						events.push("Linea balance");
+					} else if (url.hostname !== "rpc.zora.energy") {
+						return new Response(null, { status: 503 });
+					}
+
+					const payload = JSON.parse(String(init?.body));
+					const respond = ({ id }: { id: number }) => ({
+						id,
+						jsonrpc: "2.0",
+						result: "0xde0b6b3a7640000",
+					});
+					return Response.json(
+						Array.isArray(payload) ? payload.map(respond) : respond(payload),
+					);
+				},
+				originalFetch,
+			);
+
+			const held = await fetchEvmHeldTokens(TEST_USER, []);
+			expect(events).toEqual(["price 7777777", "Linea balance", "price 59144"]);
+			expect(held.map((t) => [t.chainId, t.usd])).toEqual([
+				[59144, "$2,000.00"],
+				[7777777, "$2,000.00"],
+			]);
+		} finally {
+			globalThis.fetch = originalFetch;
+			clearTokenPriceCache();
+		}
+	});
+
 	test("folds native balance into Multicall3 aggregate3 without issuing eth_getBalance", async () => {
 		clearTokenPriceCache();
 		const originalFetch = globalThis.fetch;

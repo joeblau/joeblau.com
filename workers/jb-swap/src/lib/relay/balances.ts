@@ -106,24 +106,55 @@ function parseUsdFallback(usd: string): number {
 	return Number.parseFloat(usd.replace(/[^0-9.]/g, "")) || 0;
 }
 
-async function runPool<T>(
-	items: T[],
-	concurrency: number,
-	fn: (item: T) => Promise<void>,
-	signal?: AbortSignal,
-): Promise<void> {
-	let idx = 0;
-	const workers = Array.from(
-		{ length: Math.min(concurrency, items.length) },
-		async () => {
-			while (idx < items.length) {
-				if (signal?.aborted) return;
-				const current = items[idx++];
-				await fn(current);
+/**
+ * One shared pool for all chains in a wallet scan. Idle workers exit and
+ * restart when the next RPC returns, even if other chains are still pending.
+ */
+function createPricePool(signal?: AbortSignal) {
+	const queue: TokenRow[] = [];
+	const workers: Promise<void>[] = [];
+	let next = 0;
+	let active = 0;
+
+	async function run() {
+		active++;
+		while (next < queue.length && !signal?.aborted) {
+			const token = queue[next++];
+			try {
+				const unitPrice = await getTokenPrice(
+					token.chainId,
+					token.address,
+					fetch,
+					{ signal },
+				);
+				if (unitPrice > 0) {
+					token.priceUsd = unitPrice;
+					const totalUsd = (Number(token.amount) || 0) * unitPrice;
+					token.usd = `$${totalUsd.toLocaleString("en-US", {
+						minimumFractionDigits: 2,
+						maximumFractionDigits: 2,
+					})}`;
+				}
+			} catch {
+				// Leave usd/priceUsd untouched on price failure.
+			}
+		}
+		active--;
+	}
+
+	return {
+		add(tokens: TokenRow[]) {
+			queue.push(...tokens);
+			while (
+				active < PRICE_CONCURRENCY &&
+				next < queue.length &&
+				!signal?.aborted
+			) {
+				workers.push(run());
 			}
 		},
-	);
-	await Promise.all(workers);
+		done: () => Promise.all(workers),
+	};
 }
 
 async function fetchChainHeld(
@@ -274,13 +305,19 @@ export async function fetchEvmHeldTokens(
 	const user = getAddress(address);
 	const byChain = prepareCatalog(catalog);
 
+	// Start pricing as soon as a chain resolves. Promise.all preserves catalog
+	// order for equal USD totals, regardless of RPC or price response order.
+	const prices = createPricePool(signal);
 	const perChain = await Promise.all(
-		[...byChain.entries()].map(([chainId, prepared]) =>
-			fetchChainHeld(chainId, prepared, user, signal).catch(
+		[...byChain.entries()].map(async ([chainId, prepared]) => {
+			const held = await fetchChainHeld(chainId, prepared, user, signal).catch(
 				() => [] as TokenRow[],
-			),
-		),
+			);
+			prices.add(held);
+			return held;
+		}),
 	);
+	await prices.done();
 	if (signal?.aborted) return [];
 
 	const priced = perChain.flat().map((token) => ({
@@ -290,38 +327,6 @@ export async function fetchEvmHeldTokens(
 				? (Number(token.amount) || 0) * token.priceUsd
 				: parseUsdFallback(token.usd),
 	}));
-
-	// Price held tokens with bounded concurrency and per-request timeouts,
-	// preserving exact `priceUsd` so USD-mode math never relies on 2dp rounding.
-	await runPool(
-		priced,
-		PRICE_CONCURRENCY,
-		async (entry) => {
-			const { token } = entry;
-			try {
-				const unitPrice = await getTokenPrice(
-					token.chainId,
-					token.address,
-					fetch,
-					{ signal },
-				);
-				if (unitPrice > 0) {
-					token.priceUsd = unitPrice;
-					const totalUsd = (Number(token.amount) || 0) * unitPrice;
-					entry.totalUsd = totalUsd;
-					token.usd = `$${totalUsd.toLocaleString("en-US", {
-						minimumFractionDigits: 2,
-						maximumFractionDigits: 2,
-					})}`;
-				}
-			} catch {
-				// Leave usd/priceUsd untouched on price failure.
-			}
-		},
-		signal,
-	);
-
-	if (signal?.aborted) return [];
 
 	priced.sort((a, b) => b.totalUsd - a.totalUsd);
 	return priced.map((entry) => entry.token);

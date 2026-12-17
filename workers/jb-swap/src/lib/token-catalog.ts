@@ -1,4 +1,4 @@
-import { BALANCE_EVM_CHAINS } from "@/lib/relay/evm-chains";
+import { BALANCE_CHAIN_IDS } from "@/lib/relay/constants";
 import {
 	pinPriorityChains,
 	type RelayChainOption,
@@ -368,8 +368,9 @@ export function getRelayRankedCatalog(
 		cachedBaseEntries = buildSearchIndex(relayTokens);
 	}
 	if (!cachedBalanceChains) {
+		// The picker only needs IDs. Keep viem's chain definitions out of its bundle.
 		cachedBalanceChains = relayChains.filter((c) =>
-			Boolean(BALANCE_EVM_CHAINS[c.chainId]),
+			BALANCE_CHAIN_IDS.includes(c.chainId),
 		);
 	}
 

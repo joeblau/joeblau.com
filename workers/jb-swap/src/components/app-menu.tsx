@@ -1,6 +1,6 @@
 "use client";
 
-import { lazy, Suspense, useCallback, useState } from "react";
+import { useCallback, useState } from "react";
 
 import { HapticButton } from "@/components/haptic-button";
 import { MenuIcon } from "@/components/icons";
@@ -8,6 +8,7 @@ import type { OrderType } from "@/components/settings-panels";
 import { useTranslations } from "@/i18n/locale-provider";
 import type { Denomination } from "@/lib/denomination";
 import type { NormalizedQuoteFees } from "@/lib/relay/types";
+import { createSheetLoader } from "@/lib/preload";
 import { cn } from "@/lib/utils";
 
 export {
@@ -16,28 +17,15 @@ export {
 	type Denomination,
 } from "@/lib/denomination";
 
-let appMenuSheetPromise: Promise<typeof import("./app-menu-sheet")> | null =
-	null;
-
-function loadAppMenuSheet() {
-	if (!appMenuSheetPromise) {
-		appMenuSheetPromise = import("./app-menu-sheet");
-	}
-	return appMenuSheetPromise;
-}
-
-export function preloadAppMenuSheet(): void {
-	void loadAppMenuSheet();
-}
-
-const LazyAppMenuSheet = lazy(() =>
-	loadAppMenuSheet().then((m) => ({ default: m.AppMenuSheet })),
+const { preload: preloadAppMenuSheet, useSheet } = createSheetLoader(
+	() => import("./app-menu-sheet"),
 );
+export { preloadAppMenuSheet };
 
 /**
  * Bottom-row menu button. Lazily loads and mounts the Vaul bottom-sheet with
  * theme, denomination, language, order type, slippage, and fee breakdown panels
- * only after the user opens it (preloaded on hover/focus).
+ * only after the user opens it. Code warms on idle, hover or focus.
  */
 export function AppMenu({
 	className,
@@ -92,7 +80,7 @@ export function AppMenu({
 		[disabled, isControlled, onOpenChange],
 	);
 
-	const shouldMountSheet = everOpened || open;
+	const sheet = useSheet(open, setOpen);
 
 	return (
 		<>
@@ -111,21 +99,19 @@ export function AppMenu({
 				<MenuIcon className="size-5" />
 			</HapticButton>
 
-			{shouldMountSheet && (
-				<Suspense fallback={null}>
-					<LazyAppMenuSheet
-						open={open}
-						onOpenChange={setOpen}
-						denomination={denomination}
-						onDenominationChange={onDenominationChange}
-						orderType={orderType}
-						onOrderTypeChange={onOrderTypeChange}
-						slippage={slippage}
-						onSlippageChange={onSlippageChange}
-						fees={fees}
-						feeLoading={feeLoading}
-					/>
-				</Suspense>
+			{(everOpened || open) && sheet && (
+				<sheet.AppMenuSheet
+					open={open}
+					onOpenChange={setOpen}
+					denomination={denomination}
+					onDenominationChange={onDenominationChange}
+					orderType={orderType}
+					onOrderTypeChange={onOrderTypeChange}
+					slippage={slippage}
+					onSlippageChange={onSlippageChange}
+					fees={fees}
+					feeLoading={feeLoading}
+				/>
 			)}
 		</>
 	);

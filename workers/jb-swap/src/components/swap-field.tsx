@@ -1,8 +1,7 @@
 "use client";
 
-import type { Format, NumberFlowProps } from "@number-flow/react";
+import type { Format } from "@number-flow/react";
 import {
-	type ComponentType,
 	useEffect,
 	useRef,
 	useState,
@@ -66,9 +65,9 @@ export function sanitizeAmount(raw: string) {
 export const AMOUNT_FIELD_TRANSITION =
 	"overflow-hidden transition-[height] duration-[400ms] ease-[cubic-bezier(0.22,1,0.36,1)]";
 
-type NumberFlowComponent = ComponentType<NumberFlowProps>;
+type NumberFlowModule = typeof import("@number-flow/react");
 
-let loadedNumberFlow: NumberFlowComponent | null = null;
+let loadedNumberFlow: NumberFlowModule | null = null;
 let numberFlowPromise: Promise<void> | null = null;
 const numberFlowListeners = new Set<() => void>();
 
@@ -79,11 +78,11 @@ function subscribeNumberFlow(listener: () => void) {
 	};
 }
 
-function getNumberFlowSnapshot(): NumberFlowComponent | null {
+function getNumberFlowSnapshot(): NumberFlowModule | null {
 	return loadedNumberFlow;
 }
 
-function getServerNumberFlowSnapshot(): NumberFlowComponent | null {
+function getServerNumberFlowSnapshot(): NumberFlowModule | null {
 	return null;
 }
 
@@ -96,7 +95,7 @@ export function preloadNumberFlow(): void {
 	if (loadedNumberFlow || numberFlowPromise) return;
 	numberFlowPromise = import("@number-flow/react")
 		.then((mod) => {
-			loadedNumberFlow = mod.default;
+			loadedNumberFlow = mod;
 			for (const listener of numberFlowListeners) listener();
 		})
 		.catch(() => {
@@ -104,8 +103,8 @@ export function preloadNumberFlow(): void {
 		});
 }
 
-function useLazyNumberFlow(active: boolean): NumberFlowComponent | null {
-	const NumberFlow = useSyncExternalStore(
+function useLazyNumberFlow(active: boolean): NumberFlowModule | null {
+	const numberFlow = useSyncExternalStore(
 		subscribeNumberFlow,
 		getNumberFlowSnapshot,
 		getServerNumberFlowSnapshot,
@@ -115,7 +114,7 @@ function useLazyNumberFlow(active: boolean): NumberFlowComponent | null {
 			preloadNumberFlow();
 		}
 	}, [active]);
-	return NumberFlow;
+	return numberFlow;
 }
 
 function safeFinite(n: number): number {
@@ -168,12 +167,12 @@ export function ConversionValue({
 }) {
 	const safeUsd = safeFinite(usd);
 	const safeUnits = safeFinite(units);
-	const NumberFlow = useLazyNumberFlow(
+	const numberFlow = useLazyNumberFlow(
 		safeUsd !== 0 || safeUnits !== 0 || symbol !== "",
 	);
 
 	if (mode === "token") {
-		if (!NumberFlow) {
+		if (!numberFlow) {
 			return (
 				<span className="inline-block overflow-hidden tabular-nums">
 					${safeUsd.toLocaleString("en-US", USD_CONV_FORMAT)}
@@ -181,7 +180,7 @@ export function ConversionValue({
 			);
 		}
 		return (
-			<NumberFlow
+			<numberFlow.default
 				value={safeUsd}
 				locales="en-US"
 				prefix="$"
@@ -190,7 +189,7 @@ export function ConversionValue({
 			/>
 		);
 	}
-	if (!NumberFlow) {
+	if (!numberFlow) {
 		return (
 			<span className="inline-block overflow-hidden tabular-nums">
 				{safeUnits.toLocaleString("en-US", TOKEN_CONV_FORMAT)}
@@ -199,7 +198,7 @@ export function ConversionValue({
 		);
 	}
 	return (
-		<NumberFlow
+		<numberFlow.default
 			value={safeUnits}
 			locales="en-US"
 			suffix={symbol ? ` ${symbol}` : ""}
@@ -259,7 +258,7 @@ export function AmountInput({
 			? USD_AMOUNT_FORMATS[fractionDigits]
 			: TOKEN_AMOUNT_FORMATS[fractionDigits];
 	const suffix = value.endsWith(".") ? "." : "";
-	const NumberFlow = useLazyNumberFlow(displayValue !== 0 || value !== "0");
+	const numberFlow = useLazyNumberFlow(displayValue !== 0 || value !== "0");
 	const textClass = cn(
 		"font-bold tracking-tight [--number-flow-mask-height:0px]",
 		sizeClassName,
@@ -272,8 +271,8 @@ export function AmountInput({
 			tabIndex={0}
 			className="cursor-text overflow-hidden rounded-lg outline-none"
 		>
-			{NumberFlow ? (
-				<NumberFlow
+			{numberFlow ? (
+				<numberFlow.default
 					value={displayValue}
 					locales="en-US"
 					prefix={prefix}

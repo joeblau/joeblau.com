@@ -24,7 +24,7 @@ const EMPTY_DATA: VolumeData = { bySymbol: {}, byChainId: {} };
  * and `byChainId` as non-null plain objects so malformed responses can never
  * crash drawer renders.
  */
-async function fetchVolumeData(signal?: AbortSignal): Promise<VolumeData> {
+async function fetchVolumeData(signal: AbortSignal): Promise<VolumeData> {
 	try {
 		const res = await fetch("/api/volume", { signal });
 		if (!res.ok) return EMPTY_DATA;
@@ -36,56 +36,72 @@ async function fetchVolumeData(signal?: AbortSignal): Promise<VolumeData> {
 	}
 }
 
-// Shared module-level store so mounting both From and To drawers fires ONE
-// `/api/volume` poll per 60s instead of duplicate parallel requests, with
-// strict sequence ordering so slower earlier polls cannot overwrite newer data.
-let sharedData: VolumeData = EMPTY_DATA;
-const listeners = new Set<() => void>();
-let pollTimer: ReturnType<typeof setInterval> | null = null;
-let inflightController: AbortController | null = null;
-let pollSeq = 0;
+/** The two token drawers share a single request and a single refresh timer. */
+export function createVolumeRankingStore(load = fetchVolumeData) {
+	const listeners = new Set<() => void>();
+	let data = EMPTY_DATA;
+	let refreshAt = 0;
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let pending: AbortController | null = null;
 
-function emit(): void {
-	for (const listener of listeners) listener();
-}
-
-async function pollOnce(): Promise<void> {
-	const seq = ++pollSeq;
-	inflightController?.abort();
-	const controller = new AbortController();
-	inflightController = controller;
-	const next = await fetchVolumeData(controller.signal);
-	if (seq !== pollSeq || controller.signal.aborted) return;
-	if (!hasVolumeData(next)) return;
-	sharedData = next;
-	emit();
-}
-
-function subscribe(listener: () => void): () => void {
-	listeners.add(listener);
-	if (listeners.size === 1) {
-		void pollOnce();
-		pollTimer = setInterval(() => {
-			if (typeof document !== "undefined" && document.hidden) return;
-			void pollOnce();
-		}, POLL_INTERVAL_MS);
-	}
-	return () => {
-		listeners.delete(listener);
-		if (listeners.size === 0) {
-			if (pollTimer !== null) {
-				clearInterval(pollTimer);
-				pollTimer = null;
-			}
-			inflightController?.abort();
-			inflightController = null;
+	async function poll() {
+		pending?.abort();
+		const controller = new AbortController();
+		pending = controller;
+		refreshAt = Date.now() + POLL_INTERVAL_MS;
+		const next = await load(controller.signal);
+		if (controller.signal.aborted) return;
+		pending = null;
+		if (!hasVolumeData(next)) {
+			// Retry a failed preload on open. Keep the last good live snapshot.
+			refreshAt = 0;
+			return;
 		}
-	};
+		data = next;
+		for (const listener of listeners) listener();
+	}
+
+	function refresh() {
+		if (typeof document === "undefined" || !document.hidden) void poll();
+		timer = setTimeout(refresh, POLL_INTERVAL_MS);
+	}
+
+	// No recurring work until a drawer mounts. A pending request can be
+	// adopted by either drawer without a second trip to the proxy.
+	function preload() {
+		if (listeners.size || Date.now() < refreshAt) return;
+		data = EMPTY_DATA;
+		void poll();
+	}
+
+	function subscribe(listener: () => void) {
+		if (listeners.size === 0) {
+			preload();
+			// Opening late must not extend the lifetime of a warmed snapshot.
+			timer = setTimeout(refresh, Math.max(0, refreshAt - Date.now()));
+		}
+		listeners.add(listener);
+		return () => {
+			listeners.delete(listener);
+			if (listeners.size) return;
+			clearTimeout(timer);
+			if (pending) {
+				pending.abort();
+				pending = null;
+				refreshAt = 0;
+			}
+		};
+	}
+
+	function getSnapshot() {
+		return listeners.size === 0 && Date.now() >= refreshAt ? EMPTY_DATA : data;
+	}
+
+	return { subscribe, getSnapshot, preload };
 }
 
-function getSnapshot(): VolumeData {
-	return sharedData;
-}
+const { subscribe, getSnapshot, preload } = createVolumeRankingStore();
+export { preload as preloadVolumeRanking };
 
 function getServerSnapshot(): VolumeData {
 	return EMPTY_DATA;
