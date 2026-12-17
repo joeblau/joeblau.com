@@ -46,10 +46,12 @@ const flagUrl = (code: string) => `https://flagcdn.com/${code}.svg`;
 export function FlagCircle({
 	flag,
 	alt,
+	sizeClassName = "size-8",
 	className,
 }: {
 	flag: string;
 	alt: string;
+	sizeClassName?: string;
 	className?: string;
 }) {
 	return (
@@ -58,7 +60,8 @@ export function FlagCircle({
 			src={flagUrl(flag)}
 			alt={alt}
 			className={cn(
-				"size-8 shrink-0 rounded-full bg-foreground/[0.06] object-cover",
+				sizeClassName,
+				"shrink-0 rounded-full bg-foreground/[0.06] object-cover",
 				className,
 			)}
 		/>
@@ -96,7 +99,7 @@ export function LanguageRow({
 			<FlagCircle
 				flag={current.flag}
 				alt={current.englishName}
-				className="size-9"
+				sizeClassName="size-9"
 			/>
 			<span className="flex-1">{t("language.row.label")}</span>
 			<span className="text-muted-foreground">{current.name}</span>
@@ -118,9 +121,11 @@ export function LanguagePanel({
 	const searchRef = useRef<HTMLInputElement>(null);
 	const current = languageFor(value);
 
-	// Focus the search on web only (skip mobile to avoid popping the keyboard).
+	// Focus the search on desktop pointers only (skip phones/tablets to avoid popping the keyboard).
 	useEffect(() => {
-		if (!window.matchMedia("(min-width: 768px)").matches) return;
+		if (!window.matchMedia("(min-width: 768px) and (pointer: fine)").matches) {
+			return;
+		}
 		const timer = setTimeout(() => searchRef.current?.focus(), 150);
 		return () => clearTimeout(timer);
 	}, []);
@@ -157,7 +162,7 @@ export function LanguagePanel({
 							onClick={() => onSelect(l.code)}
 							className="flex w-full cursor-pointer items-center gap-3 rounded-full py-2 pl-2 pr-4 text-left transition-colors hover:bg-foreground/10"
 						>
-							<FlagCircle flag={l.flag} alt={l.englishName} className="size-11" />
+							<FlagCircle flag={l.flag} alt={l.englishName} sizeClassName="size-11" />
 							<div className="min-w-0 flex-1">
 								<p className="font-semibold text-foreground">{l.name}</p>
 								<p className="text-sm text-muted-foreground">{l.englishName}</p>

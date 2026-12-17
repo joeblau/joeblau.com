@@ -1,6 +1,6 @@
 "use client";
 
-import NumberFlow from "@number-flow/react";
+import NumberFlow, { type Format } from "@number-flow/react";
 import {
 	ArrowLeftRight,
 	Check,
@@ -15,26 +15,31 @@ import { useState } from "react";
 import { HapticButton } from "@/components/haptic-button";
 import { Keypad } from "@/components/keypad";
 import { useTranslations } from "@/i18n/locale-provider";
-import type { NormalizedQuoteFees } from "@/lib/relay";
+import { MAX_SLIPPAGE_FRACTION } from "@/lib/relay/constants";
+import type { NormalizedQuoteFees } from "@/lib/relay/types";
+import { formatPlainDecimal, formatSignedUsd } from "@/lib/relay/units";
 import { cn } from "@/lib/utils";
 
 export type OrderType = "market" | "limit";
 
-/**
- * Settings pieces pushed into the AppMenu sheet (mirroring the language
- * row/panel): an adjustable Slippage panel and a read-only Fee Breakdown.
- * Both surface as a tappable row in the menu that swaps the sheet's content.
- */
+const SLIPPAGE_FORMATS: readonly Format[] = Array.from(
+	{ length: 5 },
+	(_, fractionDigits) => ({
+		minimumFractionDigits: fractionDigits,
+		maximumFractionDigits: 4,
+		useGrouping: false,
+	}),
+);
 
 /** Slippage presets as fractions: 0.1% / 0.5% / 1.0%. */
 export const SLIPPAGE_PRESETS = [0.001, 0.005, 0.01];
+const MAX_PCT = MAX_SLIPPAGE_FRACTION * 100;
 
 /** Format a fraction as a percent string with trailing zeros trimmed. */
 export function formatPct(fraction: number) {
-	return `${Number((fraction * 100).toFixed(4))}%`;
+	const clamped = Math.max(0, Math.min(fraction, MAX_SLIPPAGE_FRACTION));
+	return `${formatPlainDecimal(clamped * 100, 4, "round")}%`;
 }
-
-const fmtUsd = (n: number) => `$${n.toFixed(2)}`;
 
 /** Shared menu-row look: icon + label + current value + chevron. */
 function SettingsRow({
@@ -93,7 +98,7 @@ export function FeeBreakdownRow({
 	onOpen: () => void;
 }) {
 	const t = useTranslations();
-	const value = loading ? "…" : total != null ? fmtUsd(total) : "—";
+	const value = loading ? "…" : total != null ? formatSignedUsd(total) : "—";
 	return (
 		<SettingsRow
 			icon={Receipt}
@@ -106,13 +111,17 @@ export function FeeBreakdownRow({
 
 /** Value (fraction) as a trimmed percent string, e.g. 0.005 -> "0.5". */
 const pctString = (fraction: number) =>
-	String(Number((fraction * 100).toFixed(4)));
+	formatPlainDecimal(
+		Math.max(0, Math.min(fraction, MAX_SLIPPAGE_FRACTION)) * 100,
+		4,
+		"round",
+	);
 
 /**
  * The pushed-in slippage view: preset chips + a custom value shown with
- * NumberFlow and entered via the in-app numpad (no device keyboard). The
- * editable `%` string is local; presets and keypad both keep it in sync with
- * the parent's fraction `value`.
+ * NumberFlow and entered via the in-app numpad (no device keyboard). Clamps
+ * values to `[0, 50]%` and caps precision to 4 fractional digits so display
+ * and committed state always agree.
  */
 export function SlippageControls({
 	value,
@@ -122,12 +131,15 @@ export function SlippageControls({
 	onChange: (v: number) => void;
 }) {
 	const [input, setInput] = useState(() => pctString(value));
+	const [prevValue, setPrevValue] = useState(value);
 
-	const commit = (next: string) => {
-		setInput(next);
-		const pct = Number.parseFloat(next);
-		onChange(Number.isFinite(pct) && pct >= 0 ? pct / 100 : 0);
-	};
+	if (value !== prevValue) {
+		setPrevValue(value);
+		const parsed = Number.parseFloat(input);
+		if (!Number.isFinite(parsed) || Math.abs(parsed / 100 - value) > 1e-9) {
+			setInput(pctString(value));
+		}
+	}
 
 	const selectPreset = (preset: number) => {
 		setInput(pctString(preset));
@@ -135,16 +147,35 @@ export function SlippageControls({
 	};
 
 	const handleKey = (key: string) => {
-		if (key === "back") {
-			commit(input.length > 1 ? input.slice(0, -1) : "0");
-			return;
-		}
-		if (key === ".") {
-			if (!input.includes(".")) commit(`${input}.`);
-			return;
-		}
-		commit(input === "0" ? key : input + key);
+		setInput((current) => {
+			let next: string;
+			if (key === "back") {
+				next = current.length > 1 ? current.slice(0, -1) : "0";
+			} else if (key === ".") {
+				if (current.includes(".")) return current;
+				next = `${current}.`;
+			} else {
+				const candidate = current === "0" ? key : current + key;
+				const dot = candidate.indexOf(".");
+				if (dot !== -1 && candidate.length - dot - 1 > 4) return current;
+				const pct = Number.parseFloat(candidate);
+				if (!Number.isFinite(pct) || pct > MAX_PCT) {
+					next = formatPlainDecimal(MAX_PCT, 4, "round");
+				} else {
+					next = candidate;
+				}
+			}
+			const pct = Number.parseFloat(next);
+			const clamped =
+				Number.isFinite(pct) && pct >= 0 ? Math.min(pct, MAX_PCT) : 0;
+			onChange(clamped / 100);
+			return next;
+		});
 	};
+
+	const dot = input.indexOf(".");
+	const fractionDigits = dot === -1 ? 0 : Math.min(input.length - dot - 1, 4);
+	const displayNum = Number(input);
 
 	return (
 		<div className="flex flex-col gap-4">
@@ -171,9 +202,10 @@ export function SlippageControls({
 			{/* NumberFlow display — no <input>, so the device keyboard never opens. */}
 			<div className="flex items-center justify-center rounded-2xl bg-foreground/[0.06] px-4 py-5 text-4xl font-bold tabular-nums text-foreground">
 				<NumberFlow
-					value={Number(input) || 0}
+					value={Number.isFinite(displayNum) ? displayNum : 0}
+					locales="en-US"
 					suffix={input.endsWith(".") ? "." : ""}
-					format={{ maximumFractionDigits: 4, useGrouping: false }}
+					format={SLIPPAGE_FORMATS[fractionDigits]}
 				/>
 				<span>%</span>
 			</div>
@@ -199,10 +231,10 @@ export function FeeBreakdownPanel({
 		);
 	}
 	const rows = [
-		{ label: t("fees.network"), value: fmtUsd(fees.gasUsd) },
-		{ label: t("fees.relayer"), value: fmtUsd(fees.relayerUsd) },
-		...(fees.appUsd > 0
-			? [{ label: t("fees.app"), value: fmtUsd(fees.appUsd) }]
+		{ label: t("fees.network"), value: formatSignedUsd(fees.gasUsd) },
+		{ label: t("fees.relayer"), value: formatSignedUsd(fees.relayerUsd) },
+		...(fees.appUsd !== 0
+			? [{ label: t("fees.app"), value: formatSignedUsd(fees.appUsd) }]
 			: []),
 	];
 	return (
@@ -220,7 +252,7 @@ export function FeeBreakdownPanel({
 					{t("fees.total")}
 				</span>
 				<span className="text-base font-bold tabular-nums text-foreground">
-					{fmtUsd(fees.totalUsd)}
+					{formatSignedUsd(fees.totalUsd)}
 				</span>
 			</div>
 		</div>
@@ -246,7 +278,11 @@ export function OrderRow({
 	);
 }
 
-/** The pushed-in order-type view: Market / Limit, each with a description. */
+/**
+ * The pushed-in order-type view. Limit orders are disabled until backed by a
+ * real limit-order protocol so users can never select "Limit" and silently
+ * execute an immediate market swap.
+ */
 export function OrderPanel({
 	value,
 	onSelect,
@@ -261,12 +297,14 @@ export function OrderPanel({
 			icon: Zap,
 			label: t("order.market"),
 			desc: t("order.marketDesc"),
+			disabled: false,
 		},
 		{
 			value: "limit" as const,
 			icon: Target,
 			label: t("order.limit"),
 			desc: t("order.limitDesc"),
+			disabled: true,
 		},
 	];
 	return (
@@ -277,18 +315,30 @@ export function OrderPanel({
 					<HapticButton
 						key={o.value}
 						type="button"
+						disabled={o.disabled}
 						wrapperClassName="block w-full"
-						onClick={() => onSelect(o.value)}
+						onClick={() => {
+							if (!o.disabled) onSelect(o.value);
+						}}
 						className={cn(
 							"flex w-full items-start gap-3 rounded-2xl p-3 text-left transition-colors",
-							selected
-								? "bg-foreground/10"
-								: "bg-foreground/[0.06] hover:bg-foreground/10",
+							o.disabled
+								? "cursor-not-allowed bg-foreground/[0.04] opacity-55"
+								: selected
+									? "bg-foreground/10"
+									: "bg-foreground/[0.06] hover:bg-foreground/10",
 						)}
 					>
 						<o.icon className="mt-0.5 size-5 shrink-0 text-foreground" />
 						<div className="min-w-0 flex-1">
-							<p className="font-semibold text-foreground">{o.label}</p>
+							<div className="flex items-center gap-2">
+								<p className="font-semibold text-foreground">{o.label}</p>
+								{o.disabled && (
+									<span className="rounded-full bg-foreground/10 px-2 py-0.5 text-xs font-medium text-muted-foreground">
+										{t("order.comingSoon")}
+									</span>
+								)}
+							</div>
 							<p className="text-sm leading-snug text-muted-foreground">
 								{o.desc}
 							</p>

@@ -12,8 +12,10 @@
 // FinderPatternFinder, L/M/Q/H, MIN_SKIP, ...) escape into module scope.
 // Each call to createQrcode() returns a fresh, isolated qrcode instance.
 //
-// No functional edits to the upstream code — the only change is the wrapper
-// header/footer and the per-file separator banners.
+// Local performance edits: fused row-major grayscale + 4x4 tile min/max pass,
+// reused Uint8Array buffers with releaseBuffers(), direct inverted bitmap pass
+// (eliminating RGBA inversion and duplicate grayscale scans), and removal of
+// the upstream console.log(time) debug print.
 
 export function createQrcode() {
 
@@ -2538,66 +2540,177 @@ qrcode.decode_utf8 = function ( s )
         return s;
 }
 
-qrcode.process = function(ctx){
-    
-    var start = new Date().getTime();
+var _grayBuf = null;
+var _bmpBuf = null;
+var _tileMin = new Uint8Array(16);
+var _tileMax = new Uint8Array(16);
+var _tileMid = new Uint8Array(16);
+var _tileMidInv = new Uint8Array(16);
 
-    var image = qrcode.grayScaleToBitmap(qrcode.grayscale());
-    //var image = qrcode.binarize(128);
-    
-    if(qrcode.debug)
-    {
-        for (var y = 0; y < qrcode.height; y++)
-        {
-            for (var x = 0; x < qrcode.width; x++)
-            {
+qrcode.releaseBuffers = function() {
+    _grayBuf = null;
+    _bmpBuf = null;
+    qrcode.imagedata = null;
+};
+
+qrcode.prepareGrayscale = function() {
+    var w = qrcode.width | 0;
+    var h = qrcode.height | 0;
+    var size = w * h;
+    if (!_grayBuf || _grayBuf.length !== size) {
+        _grayBuf = new Uint8Array(size);
+    }
+    var gray = _grayBuf;
+    var data = qrcode.imagedata.data;
+    var areaWidth = w >> 2;
+    var areaHeight = h >> 2;
+    var tileMin = _tileMin;
+    var tileMax = _tileMax;
+    var tileMid = _tileMid;
+    var tileMidInv = _tileMidInv;
+    tileMin.fill(255);
+    tileMax.fill(0);
+
+    var y = 0;
+    for (var ay = 0; ay < 4; ay++) {
+        var tileRow = ay << 2;
+        for (var dy = 0; dy < areaHeight; dy++, y++) {
+            var xBase = y * w;
+            for (var ax = 0; ax < 4; ax++) {
+                var tIdx = tileRow + ax;
+                var minV = tileMin[tIdx];
+                var maxV = tileMax[tIdx];
+                var end = xBase + areaWidth;
+                for (var idx = xBase; idx < end; idx++) {
+                    var p = idx << 2;
+                    var g = ((data[p] * 33 + data[p + 1] * 34 + data[p + 2] * 33) / 100) | 0;
+                    gray[idx] = g;
+                    if (g < minV) minV = g;
+                    if (g > maxV) maxV = g;
+                }
+                tileMin[tIdx] = minV;
+                tileMax[tIdx] = maxV;
+                xBase = end;
+            }
+        }
+    }
+
+    for (var t = 0; t < 16; t++) {
+        var sum = tileMin[t] + tileMax[t];
+        tileMid[t] = sum >> 1;
+        tileMidInv[t] = (sum + 1) >> 1;
+    }
+};
+
+qrcode.buildBitmap = function(invert) {
+    var w = qrcode.width | 0;
+    var h = qrcode.height | 0;
+    var size = w * h;
+    if (!_bmpBuf || _bmpBuf.length !== size) {
+        _bmpBuf = new Uint8Array(size);
+    }
+    var bitmap = _bmpBuf;
+    var gray = _grayBuf;
+    var areaWidth = w >> 2;
+    var areaHeight = h >> 2;
+    var coveredW = areaWidth << 2;
+    var coveredH = areaHeight << 2;
+    var y = 0;
+
+    if (invert) {
+        var tileMidInv = _tileMidInv;
+        for (var ay = 0; ay < 4; ay++) {
+            var tileRow = ay << 2;
+            for (var dy = 0; dy < areaHeight; dy++, y++) {
+                var rowStart = y * w;
+                var xBase = rowStart;
+                for (var ax = 0; ax < 4; ax++) {
+                    var mid = tileMidInv[tileRow + ax];
+                    var end = xBase + areaWidth;
+                    for (var idx = xBase; idx < end; idx++) {
+                        bitmap[idx] = gray[idx] > mid ? 1 : 0;
+                    }
+                    xBase = end;
+                }
+                for (var rx = coveredW; rx < w; rx++) {
+                    bitmap[rowStart + rx] = 0;
+                }
+            }
+        }
+    } else {
+        var tileMid = _tileMid;
+        for (var ay = 0; ay < 4; ay++) {
+            var tileRow = ay << 2;
+            for (var dy = 0; dy < areaHeight; dy++, y++) {
+                var rowStart = y * w;
+                var xBase = rowStart;
+                for (var ax = 0; ax < 4; ax++) {
+                    var mid = tileMid[tileRow + ax];
+                    var end = xBase + areaWidth;
+                    for (var idx = xBase; idx < end; idx++) {
+                        bitmap[idx] = gray[idx] < mid ? 1 : 0;
+                    }
+                    xBase = end;
+                }
+                for (var rx = coveredW; rx < w; rx++) {
+                    bitmap[rowStart + rx] = 0;
+                }
+            }
+        }
+    }
+    if (coveredH < h) {
+        bitmap.fill(0, coveredH * w, size);
+    }
+    return bitmap;
+};
+
+qrcode.decodeBitmap = function(image, ctx) {
+    if (qrcode.debug && ctx) {
+        for (var y = 0; y < qrcode.height; y++) {
+            for (var x = 0; x < qrcode.width; x++) {
                 var point = (x * 4) + (y * qrcode.width * 4);
-                qrcode.imagedata.data[point] = image[x+y*qrcode.width]?0:0;
-                qrcode.imagedata.data[point+1] = image[x+y*qrcode.width]?0:0;
-                qrcode.imagedata.data[point+2] = image[x+y*qrcode.width]?255:0;
+                qrcode.imagedata.data[point] = image[x + y * qrcode.width] ? 0 : 0;
+                qrcode.imagedata.data[point + 1] = image[x + y * qrcode.width] ? 0 : 0;
+                qrcode.imagedata.data[point + 2] = image[x + y * qrcode.width] ? 255 : 0;
             }
         }
         ctx.putImageData(qrcode.imagedata, 0, 0);
     }
-    
-    //var finderPatternInfo = new FinderPatternFinder().findFinderPattern(image);
-    
-    var detector = new Detector(image);
 
+    var detector = new Detector(image);
     var qRCodeMatrix = detector.detect();
-    
-    if(qrcode.debug)
-    {
-        for (var y = 0; y < qRCodeMatrix.bits.Height; y++)
-        {
-            for (var x = 0; x < qRCodeMatrix.bits.Width; x++)
-            {
-                var point = (x * 4*2) + (y*2 * qrcode.width * 4);
-                qrcode.imagedata.data[point] = qRCodeMatrix.bits.get_Renamed(x,y)?0:0;
-                qrcode.imagedata.data[point+1] = qRCodeMatrix.bits.get_Renamed(x,y)?0:0;
-                qrcode.imagedata.data[point+2] = qRCodeMatrix.bits.get_Renamed(x,y)?255:0;
+
+    if (qrcode.debug && ctx) {
+        for (var y = 0; y < qRCodeMatrix.bits.Height; y++) {
+            for (var x = 0; x < qRCodeMatrix.bits.Width; x++) {
+                var point = (x * 4 * 2) + (y * 2 * qrcode.width * 4);
+                qrcode.imagedata.data[point] = qRCodeMatrix.bits.get_Renamed(x, y) ? 0 : 0;
+                qrcode.imagedata.data[point + 1] = qRCodeMatrix.bits.get_Renamed(x, y) ? 0 : 0;
+                qrcode.imagedata.data[point + 2] = qRCodeMatrix.bits.get_Renamed(x, y) ? 255 : 0;
             }
         }
         ctx.putImageData(qrcode.imagedata, 0, 0);
     }
-    
-    
+
     var reader = Decoder.decode(qRCodeMatrix.bits);
     var data = reader.DataByte;
-    var str="";
-    for(var i=0;i<data.length;i++)
-    {
-        for(var j=0;j<data[i].length;j++)
-            str+=String.fromCharCode(data[i][j]);
+    var str = "";
+    for (var i = 0; i < data.length; i++) {
+        for (var j = 0; j < data[i].length; j++)
+            str += String.fromCharCode(data[i][j]);
     }
-    
-    var end = new Date().getTime();
-    var time = end - start;
-    console.log(time);
-    
     return qrcode.decode_utf8(str);
-    //alert("Time:" + time + " Code: "+str);
-}
+};
+
+qrcode.processPrepared = function(ctx, invert) {
+    var image = qrcode.buildBitmap(Boolean(invert));
+    return qrcode.decodeBitmap(image, ctx);
+};
+
+qrcode.process = function(ctx) {
+    qrcode.prepareGrayscale();
+    return qrcode.processPrepared(ctx, false);
+};
 
 qrcode.getPixel = function(x,y){
     if (qrcode.width < x) {

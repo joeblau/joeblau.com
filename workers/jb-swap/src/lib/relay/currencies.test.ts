@@ -1,5 +1,6 @@
 import { test, expect, describe } from "bun:test";
 import {
+	clearTokenPriceCache,
 	parseCurrency,
 	flattenCurrencies,
 	searchCurrencies,
@@ -408,6 +409,15 @@ describe("getTokenPrice", () => {
 		expect(await getTokenPrice(1, "0xabc", fetchImpl)).toBe(0);
 	});
 
+	test("returns 0 when price is negative or boolean", async () => {
+		const negFetch = (async () => mockResponse({ json: { price: -12.5 } })) as // eslint-disable-next-line @typescript-eslint/no-explicit-any
+			any;
+		const boolFetch = (async () => mockResponse({ json: { price: true } })) as // eslint-disable-next-line @typescript-eslint/no-explicit-any
+			any;
+		expect(await getTokenPrice(1, "0xabc", negFetch)).toBe(0);
+		expect(await getTokenPrice(1, "0xabc", boolFetch)).toBe(0);
+	});
+
 	test("coerces a numeric string price to a number", async () => {
 		const fetchImpl = (async () => mockResponse({ json: { price: "42.5" } })) as // eslint-disable-next-line @typescript-eslint/no-explicit-any
 			any;
@@ -445,5 +455,106 @@ describe("getTokenPrice", () => {
 		}
 		expect(caught).toBeInstanceOf(RelayApiError);
 		expect((caught as RelayApiError).body).toBeUndefined();
+	});
+
+	test("deduplicates concurrent in-flight requests and caches positive prices when using default fetch", async () => {
+		clearTokenPriceCache();
+		const originalFetch = globalThis.fetch;
+		let fetchCount = 0;
+		let releaseFetch!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			releaseFetch = resolve;
+		});
+
+		try {
+			globalThis.fetch = (async () => {
+				fetchCount += 1;
+				await gate;
+				return mockResponse({ json: { price: 3250.5 } });
+				// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			}) as any;
+
+			const p1 = getTokenPrice(1, "0xAbCdEf0123456789");
+			const p2 = getTokenPrice(1, "0xabcdef0123456789");
+			releaseFetch();
+
+			expect(await Promise.all([p1, p2])).toEqual([3250.5, 3250.5]);
+			expect(fetchCount).toBe(1);
+
+			// Subsequent call within TTL hits the cache without touching fetch.
+			expect(await getTokenPrice(1, "0xABCDEF0123456789")).toBe(3250.5);
+			expect(fetchCount).toBe(1);
+
+			// Clearing cache triggers a fresh fetch.
+			clearTokenPriceCache();
+			expect(await getTokenPrice(1, "0xabcdef0123456789")).toBe(3250.5);
+			expect(fetchCount).toBe(2);
+		} finally {
+			globalThis.fetch = originalFetch;
+			clearTokenPriceCache();
+		}
+	});
+
+	test("keeps Solana base58 price cache keys case-sensitive", async () => {
+		clearTokenPriceCache();
+		const originalFetch = globalThis.fetch;
+		let fetchCount = 0;
+		try {
+			globalThis.fetch = (async (url: string) => {
+				fetchCount += 1;
+				return mockResponse({
+					json: { price: url.includes("So111") ? 150 : 250 },
+				});
+				// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			}) as any;
+
+			expect(await getTokenPrice(792703809, "So11111111111111111111111111111111111111112")).toBe(150);
+			expect(await getTokenPrice(792703809, "so11111111111111111111111111111111111111112")).toBe(250);
+			expect(fetchCount).toBe(2);
+		} finally {
+			globalThis.fetch = originalFetch;
+			clearTokenPriceCache();
+		}
+	});
+
+	test("aborting one caller does not cancel another caller sharing the same in-flight fetch", async () => {
+		clearTokenPriceCache();
+		const originalFetch = globalThis.fetch;
+		let releaseFetch!: () => void;
+		const gate = new Promise<void>((resolve) => {
+			releaseFetch = resolve;
+		});
+
+		try {
+			globalThis.fetch = (async () => {
+				await gate;
+				return mockResponse({ json: { price: 99.25 } });
+				// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			}) as any;
+
+			const acA = new AbortController();
+			const acB = new AbortController();
+			const pA = getTokenPrice(8453, "0x1111", globalThis.fetch, {
+				signal: acA.signal,
+			});
+			const pB = getTokenPrice(8453, "0x1111", globalThis.fetch, {
+				signal: acB.signal,
+			});
+
+			acA.abort();
+			let errA: unknown;
+			try {
+				await pA;
+			} catch (e) {
+				errA = e;
+			}
+			expect((errA as Error)?.name).toBe("AbortError");
+
+			releaseFetch();
+			expect(await pB).toBe(99.25);
+		} finally {
+			globalThis.fetch = originalFetch;
+			clearTokenPriceCache();
+		}
 	});
 });

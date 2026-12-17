@@ -4,15 +4,24 @@
  * handed straight back to the SDK's `execute()`.
  */
 
-export type RelayVmType =
-	| "evm"
-	| "svm"
-	| "bvm"
-	| "tvm"
-	| "suivm"
-	| "hypevm"
-	| "lvm"
-	| "tonvm";
+export const RELAY_VM_TYPES = [
+	"evm",
+	"svm",
+	"bvm",
+	"tvm",
+	"suivm",
+	"hypevm",
+	"lvm",
+	"tonvm",
+] as const;
+
+export type RelayVmType = (typeof RELAY_VM_TYPES)[number];
+
+const RELAY_VM_SET: ReadonlySet<string> = new Set(RELAY_VM_TYPES);
+
+export function isRelayVmType(value: unknown): value is RelayVmType {
+	return typeof value === "string" && RELAY_VM_SET.has(value);
+}
 
 export interface RelayChain {
 	id: number;
@@ -58,6 +67,18 @@ export interface NormalizedQuote {
 	/** Estimated fill time, seconds. */
 	timeEstimateSec: number;
 	fees: NormalizedQuoteFees;
+	/** Sender address bound to this quote (from Relay details.sender). */
+	sender?: string | null;
+	/** Recipient address bound to this quote (from Relay details.recipient). */
+	recipient?: string | null;
+	/** Origin chain ID for execution/chain-switching. */
+	originChainId?: number | null;
+	/** Origin VM family (e.g. "evm", "svm"). */
+	originVmType?: RelayVmType;
+	/** Epoch ms when this quote was fetched/parsed locally. */
+	fetchedAt?: number;
+	/** Epoch ms when this quote expires (from Relay deadline or fallback TTL). */
+	expiresAt?: number | null;
 	/** Raw Relay `Execute` object — pass to `executeSwap`. */
 	raw: unknown;
 }
@@ -73,4 +94,5 @@ export class RelayApiError extends Error {
 	}
 }
 
-export const RELAY_API_BASE = "https://api.relay.link";
+export const RELAY_API_BASE =
+	process.env.NEXT_PUBLIC_RELAY_API_URL?.trim() || "https://api.relay.link";

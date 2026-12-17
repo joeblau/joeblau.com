@@ -3,6 +3,9 @@ import {
 	toBaseUnits,
 	fromBaseUnits,
 	formatTokenAmount,
+	formatTokenParts,
+	formatPlainDecimal,
+	formatSignedUsd,
 	toUsdNumber,
 } from "./units";
 
@@ -364,6 +367,11 @@ describe("toUsdNumber", () => {
 		test("parses a value with no decimal part", () => {
 			expect(toUsdNumber("$100")).toBe(100);
 		});
+
+		test("preserves scientific notation strings (sub-micro-dollar prices)", () => {
+			expect(toUsdNumber("1.5e-6")).toBeCloseTo(1.5e-6, 12);
+			expect(toUsdNumber("$2.5E-4")).toBeCloseTo(2.5e-4, 12);
+		});
 	});
 
 	describe("number inputs", () => {
@@ -412,5 +420,26 @@ describe("toUsdNumber", () => {
 		test("array returns 0", () => {
 			expect(toUsdNumber([1, 2, 3])).toBe(0);
 		});
+	});
+});
+
+describe("formatPlainDecimal, formatTokenParts & formatSignedUsd", () => {
+	test("formatPlainDecimal avoids scientific notation for small decimals", () => {
+		expect(formatPlainDecimal(5e-7, 8)).toBe("0.0000005");
+		expect(formatPlainDecimal(1.23e-8, 8)).toBe("0.00000001");
+		expect(formatPlainDecimal(0, 8)).toBe("0");
+	});
+
+	test("formatTokenParts expands scientific notation cleanly", () => {
+		const parts = formatTokenParts("1.23e-7");
+		expect(parts).toEqual({ lead: "0.0", sub: "6", rest: "123" });
+	});
+
+	test("formatSignedUsd places minus sign before $ and avoids -$0.00", () => {
+		expect(formatSignedUsd(1.234)).toBe("$1.23");
+		expect(formatSignedUsd(-0.02)).toBe("-$0.02");
+		expect(formatSignedUsd(-0.001)).toBe("$0.00");
+		expect(formatSignedUsd(0)).toBe("$0.00");
+		expect(formatSignedUsd(Number.NaN)).toBe("$0.00");
 	});
 });

@@ -1,7 +1,10 @@
 import { test, expect, describe } from "bun:test";
+import { buildPaymentPayload } from "./eip681";
 import {
 	normalizeEvmAddress,
 	isValidEvmAddress,
+	isValidSolanaAddress,
+	isValidAddressForVm,
 	extractEvmAddress,
 } from "./evm-address";
 
@@ -118,9 +121,23 @@ describe("extractEvmAddress — EIP-681 ethereum: URI (strategy 2)", () => {
 		expect(extractEvmAddress(`ethereum:pay-${MIXED}@1`)).toBe(LOWER);
 	});
 
-	test("extracts from a pay-<address>@<chainId>/transfer?args form, keeping only the target", () => {
-		const uri = `ethereum:pay-${UPPER}@137/transfer?value=1e18&address=0x${"c".repeat(40)}`;
-		expect(extractEvmAddress(uri)).toBe(LOWER);
+	test("extracts the ?address= recipient (not the token contract) from EIP-681 /transfer URIs", () => {
+		const recipient = `0x${"c".repeat(40)}`;
+		const uri = `ethereum:pay-${UPPER}@137/transfer?value=1e18&address=${recipient}`;
+		expect(extractEvmAddress(uri)).toBe(recipient);
+	});
+
+	test("round-trips an ERC-20 EIP-681 QR payload built by buildPaymentPayload to the recipient", () => {
+		const tokenContract = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48";
+		const recipient = `0x${"d".repeat(40)}`;
+		const payload = buildPaymentPayload({
+			address: recipient,
+			chainId: 1,
+			tokenAddress: tokenContract,
+			amount: "25",
+			decimals: 6,
+		});
+		expect(extractEvmAddress(payload)).toBe(recipient);
 	});
 
 	test("extracts from ethereum:<address> with a /function suffix", () => {
@@ -254,5 +271,39 @@ describe("extractEvmAddress — garbage returns null", () => {
 
 	test("returns null for an ethereum: URI whose target is garbage and contains no other address", () => {
 		expect(extractEvmAddress("ethereum:pay-deadbeef@1")).toBeNull();
+	});
+
+	test("does not truncate a 64-hex transaction hash into a 40-hex address", () => {
+		const txHash = `0x${"a".repeat(64)}`;
+		expect(extractEvmAddress(txHash)).toBeNull();
+		expect(extractEvmAddress(`https://etherscan.io/tx/${txHash}`)).toBeNull();
+	});
+
+	test("bounds recursive URL extraction without overflowing the stack", () => {
+		let nested = LOWER;
+		for (let i = 0; i < 12; i++) {
+			nested = `https://example.com/?recipient=${encodeURIComponent(nested)}`;
+		}
+		expect(() => extractEvmAddress(nested)).not.toThrow();
+	});
+});
+
+describe("isValidSolanaAddress & isValidAddressForVm", () => {
+	const SOL = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
+
+	test("validates base58 Solana addresses", () => {
+		expect(isValidSolanaAddress(SOL)).toBe(true);
+		expect(isValidSolanaAddress(LOWER)).toBe(false);
+		expect(isValidSolanaAddress("0OIl".repeat(10))).toBe(false);
+		expect(isValidSolanaAddress("short")).toBe(false);
+	});
+
+	test("routes VM validation by vmType", () => {
+		expect(isValidAddressForVm(LOWER, "evm")).toBe(true);
+		expect(isValidAddressForVm(SOL, "evm")).toBe(false);
+		expect(isValidAddressForVm(SOL, "svm")).toBe(true);
+		expect(isValidAddressForVm(LOWER, "svm")).toBe(false);
+		expect(isValidAddressForVm("bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh", "bvm")).toBe(true);
+		expect(isValidAddressForVm("   ", "bvm")).toBe(false);
 	});
 });

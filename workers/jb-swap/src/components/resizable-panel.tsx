@@ -1,26 +1,15 @@
 "use client";
 
-import { AnimatePresence, motion } from "framer-motion";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/utils";
 
 /**
- * Family-wallet-style resizable container. The outer box springs its height to
- * whatever the active view measures, while views cross-fade and slide in the
- * push/pop direction — so navigating between sheet views morphs the sheet
- * instead of snapping. `activeKey` identifies the current view; `direction`
- * is +1 for a forward push (slide in from the right) and -1 for a back pop.
+ * Family-wallet-style resizable container. The outer box smoothly transitions
+ * its height to whatever the active view measures, while views cross-fade and
+ * slide in the push/pop direction via pure CSS keyframes — so navigating
+ * between sheet views morphs the sheet without pulling in framer-motion.
  */
-
-const SPRING = { type: "spring", stiffness: 350, damping: 34 } as const;
-
-const slide = {
-	enter: (dir: number) => ({ x: dir >= 0 ? 28 : -28, opacity: 0 }),
-	center: { x: 0, opacity: 1 },
-	exit: (dir: number) => ({ x: dir >= 0 ? -28 : 28, opacity: 0 }),
-};
-
 export function ResizablePanel({
 	activeKey,
 	direction,
@@ -34,10 +23,14 @@ export function ResizablePanel({
 }) {
 	const measureRef = useRef<HTMLDivElement>(null);
 	const [height, setHeight] = useState<number | null>(null);
+	const [prevKey, setPrevKey] = useState(activeKey);
+	const [hasNavigated, setHasNavigated] = useState(false);
 
-	// Track the measured height of the in-flow view. popLayout pulls the exiting
-	// view out of flow, so this reflects the incoming view immediately and the
-	// wrapper can spring to it.
+	if (activeKey !== prevKey) {
+		setPrevKey(activeKey);
+		setHasNavigated(true);
+	}
+
 	useLayoutEffect(() => {
 		const el = measureRef.current;
 		if (!el) return;
@@ -48,28 +41,27 @@ export function ResizablePanel({
 	}, []);
 
 	return (
-		<motion.div
-			initial={false}
-			animate={{ height: height ?? "auto" }}
-			transition={SPRING}
-			className={cn("relative overflow-hidden", className)}
+		<div
+			className={cn(
+				"relative overflow-hidden transition-[height] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none",
+				className,
+			)}
+			style={height !== null ? { height } : undefined}
 		>
 			<div ref={measureRef}>
-				<AnimatePresence mode="popLayout" initial={false} custom={direction}>
-					<motion.div
-						key={activeKey}
-						custom={direction}
-						variants={slide}
-						initial="enter"
-						animate="center"
-						exit="exit"
-						transition={SPRING}
-						className="w-full"
-					>
-						{children}
-					</motion.div>
-				</AnimatePresence>
+				<div
+					key={activeKey}
+					className={cn(
+						"w-full",
+						hasNavigated &&
+							(direction >= 0
+								? "animate-panel-in-right"
+								: "animate-panel-in-left"),
+					)}
+				>
+					{children}
+				</div>
 			</div>
-		</motion.div>
+		</div>
 	);
 }

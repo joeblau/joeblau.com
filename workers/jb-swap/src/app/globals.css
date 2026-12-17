@@ -2,6 +2,10 @@
 @import "tw-animate-css";
 @config "../../tailwind.config.js";
 
+@theme {
+  --font-sans: "Bloxwap Sans", system-ui, sans-serif;
+}
+
 @layer base {
   :root {
     /* Easings used by the skiper26 theme-toggle view transitions */
@@ -81,25 +85,6 @@
   }
 }
 
-/* Per-locale display fonts. The base UI font is Nunito; Chinese and Korean get
-   dedicated rounded CJK families (loaded via the <link> in layout.tsx). The
-   LocaleProvider sets data-locale on <html>, so switching language swaps the
-   whole UI's font live. */
-html[data-locale="zh"] body {
-  font-family: "M PLUS Rounded 1c", system-ui, sans-serif;
-}
-html[data-locale="ko"] body {
-  font-family: "Chiron GoRound TC", system-ui, sans-serif;
-}
-
-/* The rounded CJK fonts read heavy at the large From/To label weight (semibold
-   rounds up to their 700 face), so in Chinese and Korean drop it one step to
-   medium. */
-html[data-locale="zh"] .token-box-label,
-html[data-locale="ko"] .token-box-label {
-  font-weight: 500;
-}
-
 /* Subtle, theme-aware scrollbar (shadcn-style) */
 .scrollbar-subtle {
   scrollbar-width: thin;
@@ -149,19 +134,51 @@ html[data-locale="ko"] .token-box-label {
   transform: translate(-50%, -50%);
 }
 
-/* Apple-Intelligence edge glow (skiper86). The element is painted with the
-   animated linear-gradient (set inline by the component); here we (1) round the
-   outer corners so the glow follows a rounded frame and (2) feather the
-   gradient inward to transparent so the centre stays clear and the page shows
-   through. Four additive mask layers (one per edge) union under the DEFAULT
-   `add` compositing — no mask-composite needed, so it's robust across browsers.
-   Each layer uses a smooth ease-out alpha falloff (not a linear ramp) so the
-   thin band fades softly; `--feather` (set by the component's `intensity`)
-   controls the band thickness. Corners read brighter where two layers overlap,
-   matching the Apple look. */
+/* Apple-Intelligence edge glow (skiper86). The element is painted with a
+   CSS-animated linear-gradient (`--glow-angle` spins 0deg → 360deg over 5s);
+   here we (1) round the outer corners so the glow follows a rounded frame and
+   (2) feather the gradient inward to transparent so the centre stays clear and
+   the page shows through. Four additive mask layers (one per edge) union under
+   the DEFAULT `add` compositing — no mask-composite needed, so it's robust
+   across browsers. Each layer uses a smooth ease-out alpha falloff (not a
+   linear ramp) so the thin band fades softly; `--feather` (set by the
+   component's `intensity`) controls the band thickness. Corners read brighter
+   where two layers overlap, matching the Apple look. */
+@property --glow-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes apple-glow-spin {
+  from {
+    --glow-angle: 0deg;
+  }
+  to {
+    --glow-angle: 360deg;
+  }
+}
+.apple-glow-backdrop {
+  opacity: 0;
+  transition: opacity 500ms ease-in-out;
+}
+.apple-glow-backdrop[data-active="true"] {
+  opacity: 0.45;
+}
+@starting-style {
+  .apple-glow-backdrop[data-active="true"] {
+    opacity: 0;
+  }
+}
 .apple-edge-glow {
   --feather: 32px;
   border-radius: 26px;
+  background: linear-gradient(
+    var(--glow-angle),
+    #3b82f6,
+    #a855f7,
+    #ef4444,
+    #f97316
+  );
   -webkit-mask-image: linear-gradient(
       to top,
       rgb(0 0 0 / 1) 0,
@@ -270,23 +287,106 @@ html[data-locale="ko"] .token-box-label {
     --fb: 0%;
   }
 }
-.scroll-fade {
-  -webkit-mask-image: linear-gradient(
-    to bottom,
-    transparent 0,
-    #000 var(--ft),
-    #000 calc(100% - var(--fb)),
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    to bottom,
-    transparent 0,
-    #000 var(--ft),
-    #000 calc(100% - var(--fb)),
-    transparent 100%
-  );
-  animation-name: scroll-fade-top, scroll-fade-bottom;
-  animation-timeline: scroll(self), scroll(self);
-  animation-timing-function: linear;
-  animation-fill-mode: both;
+@supports (animation-timeline: scroll()) {
+  .scroll-fade {
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 var(--ft),
+      #000 calc(100% - var(--fb)),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      transparent 0,
+      #000 var(--ft),
+      #000 calc(100% - var(--fb)),
+      transparent 100%
+    );
+    animation-name: scroll-fade-top, scroll-fade-bottom;
+    animation-timeline: scroll(self), scroll(self);
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+  }
+}
+
+.apple-edge-glow-spin {
+  animation: apple-glow-spin 5s linear infinite;
+}
+
+/* Pure CSS entrance and view-transition animations (replacing framer-motion).
+   swap-enter keeps opacity: 1 from frame 0 so FCP/LCP paint immediately on SSR
+   HTML+CSS, and omits `forwards` so no persistent transform creates a fixed
+   containing block after the 400ms settle. */
+@keyframes swap-enter {
+  from {
+    transform: translateY(8px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+.animate-swap-enter {
+  animation: swap-enter 0.4s ease-out;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.animate-fade-in {
+  animation: fade-in 200ms ease-out;
+}
+
+@keyframes panel-in-right {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+@keyframes panel-in-left {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+.animate-panel-in-right {
+  animation: panel-in-right 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.animate-panel-in-left {
+  animation: panel-in-left 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Mobile/touch keypad host: pure CSS mirror of
+   `(max-width: 767px), (pointer: coarse)` so SSR + first paint show or hide
+   the keypad immediately with zero matchMedia hydration flash or layout shift. */
+.mobile-keypad-host {
+  display: none;
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .mobile-keypad-host {
+    display: grid;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-swap-enter,
+  .animate-fade-in,
+  .animate-panel-in-right,
+  .animate-panel-in-left,
+  .apple-edge-glow-spin {
+    animation: none;
+  }
 }

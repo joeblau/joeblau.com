@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { unitsToMode } from "./swap-field";
+import { trim, trimTruncate, trimUsd, unitsToMode } from "./swap-field";
 
 describe("unitsToMode", () => {
 	test("passes token units through untouched in token mode", () => {
@@ -31,6 +31,12 @@ describe("unitsToMode", () => {
 		expect(Number(out) / 1899.9).toBeLessThanOrEqual(0.005);
 	});
 
+	test("1-ULP guard ensures Max in USD never exceeds held units on binary rounding", () => {
+		const price = 1.03 / 0.1;
+		const out = unitsToMode("0.1", "usd", price);
+		expect(Number(out) / price).toBeLessThanOrEqual(0.1);
+	});
+
 	test("sub-cent holdings floor to 0 — usd mode has two decimals", () => {
 		expect(unitsToMode("0.000001", "usd", 1892)).toBe("0");
 	});
@@ -42,5 +48,24 @@ describe("unitsToMode", () => {
 	test("treats a non-numeric unit string as zero rather than NaN", () => {
 		expect(unitsToMode("", "usd", 1892)).toBe("0");
 		expect(unitsToMode("abc", "usd", 1892)).toBe("0");
+	});
+});
+
+describe("trim, trimTruncate & trimUsd", () => {
+	test("trim never emits scientific notation for small token amounts", () => {
+		expect(trim(5e-7)).toBe("0.0000005");
+		expect(trim(0)).toBe("0");
+		expect(trim(Number.NaN)).toBe("0");
+	});
+
+	test("trimTruncate floors rather than rounding up", () => {
+		expect(trimTruncate(1.9999, 2)).toBe("1.99");
+		expect(trimTruncate(1.5, 4)).toBe("1.5");
+	});
+
+	test("trimUsd formats up to 2 decimal places without scientific notation", () => {
+		expect(trimUsd(12.345)).toBe("12.35");
+		expect(trimUsd(10)).toBe("10");
+		expect(trimUsd(1e-7)).toBe("0");
 	});
 });

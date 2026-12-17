@@ -9,12 +9,17 @@ import {
 	type SegmentOption,
 } from "@/components/segmented-control";
 import { useThemeToggle } from "@/components/skiper26";
+import type { MessageKey } from "@/i18n";
 import { useTranslations } from "@/i18n/locale-provider";
 
 type ThemeOption = "system" | "light" | "dark";
 
+function isThemeOption(value: unknown): value is ThemeOption {
+	return value === "system" || value === "light" || value === "dark";
+}
+
 const OPTIONS: (Omit<SegmentOption<ThemeOption>, "label"> & {
-	labelKey: string;
+	labelKey: MessageKey;
 })[] = [
 	{ value: "system", labelKey: "theme.system", icon: Monitor },
 	{ value: "light", labelKey: "theme.light", icon: Sun },
@@ -37,7 +42,8 @@ export function ThemeSegmentedControl({ className }: { className?: string }) {
 	// SSR and the first client paint agree.
 	const mounted = useHydrated();
 
-	const active = (mounted ? theme : "system") as ThemeOption;
+	const active: ThemeOption =
+		mounted && isThemeOption(theme) ? theme : "system";
 
 	const select = (value: ThemeOption) => {
 		if (value === "system") setCrazySystemTheme();

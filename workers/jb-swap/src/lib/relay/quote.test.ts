@@ -38,6 +38,15 @@ describe("quoteKind", () => {
 	test("native-token symbol form (same chain, same symbol) => send", () => {
 		expect(quoteKind(8453, "ETH", 8453, "ETH")).toBe("send");
 	});
+
+	test("non-EVM addresses are compared case-sensitively (base58)", () => {
+		expect(
+			quoteKind(792703809, "So11111111111111111111111111111111111111112", 792703809, "so11111111111111111111111111111111111111112", "svm"),
+		).toBe("swap");
+		expect(
+			quoteKind(792703809, "So11111111111111111111111111111111111111112", 792703809, "So11111111111111111111111111111111111111112", "svm"),
+		).toBe("send");
+	});
 });
 
 describe("parseQuote - captured real fixture (eth -> usdc bridge/swap)", () => {
@@ -101,13 +110,17 @@ describe("parseQuote - captured real fixture (eth -> usdc bridge/swap)", () => {
 		expect(parsed.fees.totalUsd).toBeGreaterThanOrEqual(0);
 	});
 
-	test("fees aggregate correctly from the fixture", () => {
+	test("fees aggregate correctly without double-counting relayerGas + relayerService", () => {
+		// In Relay's schema fees.relayer === fees.relayerGas + fees.relayerService
+		// (0.002178 + 0.025919 = 0.028097).
 		// gasUsd = gas(0.000284) + relayerGas(0.002178)
 		expect(parsed.fees.gasUsd).toBeCloseTo(0.000284 + 0.002178, 9);
-		// relayerUsd = relayer(0.028097) + relayerService(0.025919)
-		expect(parsed.fees.relayerUsd).toBeCloseTo(0.028097 + 0.025919, 9);
+		// relayerUsd = relayerService(0.025919) — never double-counted with relayer
+		expect(parsed.fees.relayerUsd).toBeCloseTo(0.025919, 9);
 		// app fee is "0" in fixture
 		expect(parsed.fees.appUsd).toBe(0);
+		// totalUsd = gas + relayer + app = 0.000284 + 0.028097 + 0
+		expect(parsed.fees.totalUsd).toBeCloseTo(0.000284 + 0.028097, 9);
 		expect(parsed.fees.totalUsd).toBeCloseTo(
 			parsed.fees.gasUsd + parsed.fees.relayerUsd + parsed.fees.appUsd,
 			9,
@@ -124,7 +137,7 @@ describe("parseQuote - explicit fee aggregation with hand-built raw", () => {
 		fees: {
 			gas: { amountUsd: "1" },
 			relayerGas: { amountUsd: "2" },
-			relayer: { amountUsd: "3" },
+			relayer: { amountUsd: "6" }, // relayer = relayerGas(2) + relayerService(4)
 			relayerService: { amountUsd: "4" },
 			app: { amountUsd: "5" },
 		},
@@ -139,21 +152,21 @@ describe("parseQuote - explicit fee aggregation with hand-built raw", () => {
 		expect(parsed.fees.gasUsd).toBe(3);
 	});
 
-	test("relayerUsd = relayer + relayerService = 7", () => {
-		expect(parsed.fees.relayerUsd).toBe(7);
+	test("relayerUsd = relayerService = 4 (does not double-count relayer)", () => {
+		expect(parsed.fees.relayerUsd).toBe(4);
 	});
 
 	test("appUsd = app = 5", () => {
 		expect(parsed.fees.appUsd).toBe(5);
 	});
 
-	test("totalUsd = gas + relayer + app = 15", () => {
-		expect(parsed.fees.totalUsd).toBe(15);
+	test("totalUsd = gasUsd + relayerUsd + appUsd = 12 (gas + relayer + app)", () => {
+		expect(parsed.fees.totalUsd).toBe(12);
 	});
 });
 
 describe("parseQuote - fee aggregation with numeric and currency-formatted USD", () => {
-	test("numeric amountUsd values aggregate", () => {
+	test("numeric amountUsd values subtract relayerGas from relayer when relayerService is omitted", () => {
 		const parsed = parseQuote(
 			{
 				fees: {
@@ -165,9 +178,9 @@ describe("parseQuote - fee aggregation with numeric and currency-formatted USD",
 			{ kind: "bridge", originDecimals: 18, destinationDecimals: 6 },
 		);
 		expect(parsed.fees.gasUsd).toBe(2);
-		expect(parsed.fees.relayerUsd).toBe(2);
+		expect(parsed.fees.relayerUsd).toBe(0.5);
 		expect(parsed.fees.appUsd).toBe(0);
-		expect(parsed.fees.totalUsd).toBe(4);
+		expect(parsed.fees.totalUsd).toBe(2.5);
 	});
 
 	test('currency-formatted USD strings like "$1,234.56" are parsed', () => {
@@ -367,5 +380,51 @@ describe("parseQuote - numeric coercions and invalid inputs", () => {
 		);
 		expect(parsed.in.usd).toBe(0);
 		expect(parsed.out.usd).toBe(0);
+	});
+
+	test("rejects non-plain amountFormatted and falls back to fromBaseUnits", () => {
+		const parsed = parseQuote(
+			{
+				details: {
+					currencyIn: { amount: "1500000", amountFormatted: "1,500.00" },
+					currencyOut: { amount: "2500000", amountFormatted: "Infinity" },
+				},
+			},
+			{ kind: "swap", originDecimals: 6, destinationDecimals: 6 },
+		);
+		expect(parsed.in.amount).toBe("1.5");
+		expect(parsed.out.amount).toBe("2.5");
+	});
+
+	test("preserves sender, recipient, originChainId, originVmType, and expiration metadata", () => {
+		const sender = "0x1111111111111111111111111111111111111111";
+		const recipient = "0x2222222222222222222222222222222222222222";
+		const now = 1_700_000_000_000;
+		const parsed = parseQuote(
+			{
+				details: {
+					rate: "1",
+					sender,
+					recipient,
+					currencyIn: {
+						amount: "1000",
+						currency: { chainId: 8453, vmType: "evm" },
+					},
+				},
+			},
+			{
+				kind: "send",
+				originDecimals: 18,
+				destinationDecimals: 18,
+				originVmType: "evm",
+				now,
+			},
+		);
+		expect(parsed.sender).toBe(sender);
+		expect(parsed.recipient).toBe(recipient);
+		expect(parsed.originChainId).toBe(8453);
+		expect(parsed.originVmType).toBe("evm");
+		expect(parsed.fetchedAt).toBe(now);
+		expect(parsed.expiresAt).toBeGreaterThan(now);
 	});
 });

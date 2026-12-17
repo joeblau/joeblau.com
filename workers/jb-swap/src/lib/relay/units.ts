@@ -79,6 +79,118 @@ export interface TokenDisplayParts {
 }
 
 /**
+ * Format a finite number as a plain non-scientific decimal string (matching
+ * `/^-?\d+(?:\.\d+)?$/`), with at most `maxDecimals` fractional digits and
+ * trailing fractional zeros trimmed. Never emits scientific notation (`1e-7`,
+ * `1e+21`) or `"NaN"` / `"Infinity"`.
+ */
+export function formatPlainDecimal(
+	n: number,
+	maxDecimals: number,
+	rounding: "round" | "truncate" = "round",
+): string {
+	if (!Number.isFinite(n) || n === 0) return "0";
+	const dec = Math.max(0, Math.min(20, Math.trunc(maxDecimals)));
+	const negative = n < 0;
+	const abs = Math.abs(n);
+
+	// Convert to a plain non-scientific decimal string at high precision first,
+	// then round or truncate by string manipulation (avoiding `String(Number(...))`
+	// which switches to scientific notation below 1e-6 or at >= 1e21).
+	const plain = expandScientific(abs.toPrecision(17));
+	const [wholeRaw = "0", fracRaw = ""] = plain.split(".");
+	const whole = wholeRaw.replace(/^0+(?=\d)/, "") || "0";
+
+	let outWhole = whole;
+	let outFrac = "";
+
+	if (dec === 0) {
+		if (rounding === "round" && fracRaw.length > 0 && fracRaw[0] >= "5") {
+			outWhole = addOneToDigits(whole);
+		}
+	} else if (rounding === "truncate") {
+		outFrac = fracRaw.slice(0, dec).replace(/0+$/, "");
+	} else {
+		// Round half-up at `dec` fractional digits via string arithmetic.
+		const padded = fracRaw.padEnd(dec + 1, "0");
+		const keep = padded.slice(0, dec);
+		const nextDigit = padded[dec];
+		if (nextDigit >= "5") {
+			const combined = `${whole}${keep}`;
+			const bumped = addOneToDigits(combined).padStart(dec + 1, "0");
+			outWhole = bumped.slice(0, bumped.length - dec);
+			outFrac = bumped.slice(bumped.length - dec).replace(/0+$/, "");
+		} else {
+			outFrac = keep.replace(/0+$/, "");
+		}
+	}
+
+	const normalizedWhole = outWhole.replace(/^0+(?=\d)/, "") || "0";
+	if (normalizedWhole === "0" && outFrac === "") return "0";
+	const sign = negative ? "-" : "";
+	return outFrac ? `${sign}${normalizedWhole}.${outFrac}` : `${sign}${normalizedWhole}`;
+}
+
+function addOneToDigits(digits: string): string {
+	const arr = digits.split("");
+	let carry = 1;
+	for (let i = arr.length - 1; i >= 0 && carry; i--) {
+		const sum = Number(arr[i]) + carry;
+		if (sum === 10) {
+			arr[i] = "0";
+		} else {
+			arr[i] = String(sum);
+			carry = 0;
+		}
+	}
+	return carry ? `1${arr.join("")}` : arr.join("");
+}
+
+/** Expand a numeric string (possibly with `e`/`E` exponent) into plain decimal digits. */
+export function expandScientific(raw: string): string {
+	const trimmed = raw.trim();
+	const match = /^([+-]?)(\d+)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(trimmed);
+	if (!match) return trimmed;
+	const [, signRaw, intPart, fracPart = "", expRaw] = match;
+	const sign = signRaw === "-" ? "-" : "";
+	if (!expRaw) {
+		const w = intPart.replace(/^0+(?=\d)/, "") || "0";
+		const f = fracPart.replace(/0+$/, "");
+		if (w === "0" && f === "") return "0";
+		return f ? `${sign}${w}.${f}` : `${sign}${w}`;
+	}
+	const exp = Number.parseInt(expRaw, 10);
+	const digits = `${intPart}${fracPart}`;
+	if (/^0+$/.test(digits)) return "0";
+	const decimalPos = intPart.length + exp;
+	if (decimalPos <= 0) {
+		const zeros = "0".repeat(-decimalPos);
+		const trimmedFrac = `${zeros}${digits}`.replace(/0+$/, "");
+		return trimmedFrac ? `${sign}0.${trimmedFrac}` : "0";
+	}
+	if (decimalPos >= digits.length) {
+		const whole = `${digits}${"0".repeat(decimalPos - digits.length)}`.replace(
+			/^0+(?=\d)/,
+			"",
+		);
+		return whole ? `${sign}${whole}` : "0";
+	}
+	const whole = digits.slice(0, decimalPos).replace(/^0+(?=\d)/, "") || "0";
+	const frac = digits.slice(decimalPos).replace(/0+$/, "");
+	return frac ? `${sign}${whole}.${frac}` : `${sign}${whole}`;
+}
+
+/** Format a signed USD value cleanly (e.g. `-$0.05`, `$0.00`, never `$-0.05` or `$-0.00`). */
+export function formatSignedUsd(n: number): string {
+	if (!Number.isFinite(n)) return "$0.00";
+	const rounded = Math.round(n * 100) / 100;
+	if (rounded === 0) return "$0.00";
+	return rounded < 0
+		? `-$${Math.abs(rounded).toFixed(2)}`
+		: `$${rounded.toFixed(2)}`;
+}
+
+/**
  * The structured form of {@link formatTokenDisplay} — lets a renderer style the
  * subscript (size/baseline) instead of using the tiny unicode subscript glyphs.
  */
@@ -88,12 +200,11 @@ export function formatTokenParts(value: string | number): TokenDisplayParts {
 	}
 	const raw =
 		typeof value === "string"
-			? value.trim()
-			: value.toLocaleString("en-US", {
-					maximumFractionDigits: 20,
-					useGrouping: false,
-				});
-	if (raw === "" || Number(raw) === 0) return { lead: "0", sub: null, rest: "" };
+			? expandScientific(value.trim())
+			: expandScientific(value.toString());
+	if (raw === "" || !/^-?\d*\.?\d+$/.test(raw) || Number(raw) === 0) {
+		return { lead: "0", sub: null, rest: "" };
+	}
 
 	const sign = raw.startsWith("-") ? "-" : "";
 	const abs = sign ? raw.slice(1) : raw;
@@ -119,11 +230,24 @@ export function formatTokenDisplay(value: string | number): string {
 	return sub ? `${lead}${toSubscript(Number(sub))}${rest}` : lead;
 }
 
-/** Parse a USD-ish value (number or "$1,234.56") to a number; 0 when unparseable. */
+/** Parse a USD-ish value (number, "$1,234.56", or scientific notation "1.5e-6") to a number; 0 when unparseable. */
 export function toUsdNumber(value: unknown): number {
 	if (typeof value === "number") return Number.isFinite(value) ? value : 0;
 	if (typeof value === "string") {
-		const n = Number.parseFloat(value.replace(/[^0-9.-]/g, ""));
+		const cleaned = value.trim().replace(/,/g, "");
+		if (cleaned === "") return 0;
+		// Preserve scientific notation (e.g. "1.5e-6", "-$2.5e+4") while ignoring
+		// currency symbols / labels like "$" or "USD".
+		const match = /([+-]?\s*(?:[A-Za-z$€£¥]+\s*)?)([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/.exec(
+			cleaned,
+		);
+		if (!match) return 0;
+		const prefixSign = match[1].trim().startsWith("-") ? "-" : "";
+		const numStr =
+			prefixSign && !match[2].startsWith("-") && !match[2].startsWith("+")
+				? `${prefixSign}${match[2]}`
+				: match[2];
+		const n = Number(numStr);
 		return Number.isFinite(n) ? n : 0;
 	}
 	return 0;

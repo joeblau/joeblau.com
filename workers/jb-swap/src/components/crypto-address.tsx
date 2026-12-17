@@ -1,68 +1,126 @@
 "use client";
 
 import { Cuer } from "cuer";
-import { toast } from "sonner";
 
+import { useTranslations } from "@/i18n/locale-provider";
+import { buildPaymentPayload } from "@/lib/eip681";
+import { toast } from "@/lib/toast";
+import type { TokenRow } from "@/lib/token-row";
 import { cn } from "@/lib/utils";
 
+async function copyTextWithFallback(text: string): Promise<boolean> {
+	if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+		try {
+			await navigator.clipboard.writeText(text);
+			return true;
+		} catch {
+			// Fall through to execCommand fallback in restricted WebViews / HTTP.
+		}
+	}
+	if (typeof document === "undefined") return false;
+	try {
+		const textarea = document.createElement("textarea");
+		textarea.value = text;
+		textarea.setAttribute("readonly", "");
+		textarea.style.position = "fixed";
+		textarea.style.opacity = "0";
+		textarea.style.pointerEvents = "none";
+		document.body.appendChild(textarea);
+		textarea.focus();
+		textarea.select();
+		const ok = document.execCommand("copy");
+		document.body.removeChild(textarea);
+		return ok;
+	} catch {
+		return false;
+	}
+}
+
 /**
- * Tap-to-copy receive view: a scannable Cuer QR on the left, the address laid
- * out as a multi-row "vertical address" on the right with the anchor characters
- * (the leading + trailing chars wallets use to eyeball a match) highlighted and
- * the middle faded. The whole surface copies the address on tap.
- *
- * `qrValue` overrides ONLY the QR payload (e.g. an EIP-681 asset-transfer URI so
- * a scanning wallet pre-fills the right token); the displayed + copied text is
- * always the bare `address`. `arena` renders a logo (the asset icon) in the QR
- * center — cuer bumps the error-correction level so it still scans.
- *
- * Adapted from the bloxwap `CryptoAddress` / `AddressColumn`.
+ * Tap-to-copy receive view: a scannable Cuer QR on the left and a vertical
+ * chunked address on the right. Never renders a hardcoded placeholder address
+ * as a live deposit QR: when `address` is null/empty (disconnected or VM
+ * mismatch), displays `emptyMessage` cleanly instead.
  */
 export function CryptoAddress({
 	address,
 	qrValue,
+	token,
 	arena,
+	emptyMessage,
 }: {
-	address: string;
+	address: string | null;
 	qrValue?: string;
+	token?: Pick<TokenRow, "chainId" | "address" | "decimals" | "vmType"> | null;
 	arena?: string;
+	emptyMessage?: string;
 }) {
-	const copy = () => {
-		navigator.clipboard
-			?.writeText(address)
-			.then(() => toast.success("Address copied"))
-			.catch(() => {});
-	};
-	return (
-		<button
-			type="button"
-			onClick={copy}
-			aria-label="Copy address"
-			className="block w-full rounded-2xl p-2 transition-opacity active:opacity-80"
-		>
-			<div className="flex w-full items-center justify-evenly">
-				{/* Square tile; QR is `currentColor` so it flips with the theme:
-				    white tile + black code (light), black tile + white code (dark). */}
-				<div className="grid aspect-square w-[clamp(112px,38vw,196px)] shrink-0 rounded-2xl bg-white p-2 text-black dark:bg-black dark:text-white [&_svg]:block [&_svg]:size-full">
-					<Cuer
-						value={qrValue ?? address}
-						size={196}
-						color="currentColor"
-						arena={arena}
-						errorCorrection={arena ? "high" : undefined}
-					/>
-				</div>
-				<AddressColumn address={address} />
+	const t = useTranslations();
+
+	if (!address) {
+		return (
+			<div className="flex min-h-[140px] w-full items-center justify-center rounded-2xl p-4 text-center text-sm text-muted-foreground">
+				{emptyMessage ?? t("wallet.connectToReceive")}
 			</div>
-		</button>
+		);
+	}
+
+	const copy = () => {
+		void copyTextWithFallback(address).then((ok) => {
+			if (ok) toast.success(t("wallet.addressCopied"));
+			else toast.error(t("wallet.copyFailed"));
+		});
+	};
+
+	const resolvedQrValue =
+		qrValue ??
+		(token
+			? buildPaymentPayload({
+					address,
+					chainId: token.chainId,
+					tokenAddress: token.address,
+					decimals: token.decimals,
+					vmType: token.vmType,
+				})
+			: undefined);
+
+	const safeQr =
+		resolvedQrValue && resolvedQrValue.length <= 1024
+			? resolvedQrValue
+			: address;
+
+	return (
+		<div className="flex w-full flex-col items-center gap-1 p-2">
+			<button
+				type="button"
+				onClick={copy}
+				aria-label={t("wallet.copyAddressAriaLabel")}
+				className="block w-full rounded-2xl transition-opacity active:opacity-80"
+			>
+				<div className="flex w-full items-center justify-evenly">
+					{/* Square tile; QR is `currentColor` so it flips with the theme:
+					    white tile + black code (light), black tile + white code (dark). */}
+					<div className="grid aspect-square w-[clamp(112px,38vw,196px)] shrink-0 rounded-2xl bg-white p-2 text-black dark:bg-black dark:text-white [&_svg]:block [&_svg]:size-full">
+						<Cuer
+							value={safeQr}
+							size={196}
+							color="currentColor"
+							arena={arena}
+							errorCorrection={arena ? "high" : undefined}
+						/>
+					</div>
+					<AddressColumn address={address} />
+				</div>
+			</button>
+			<span className="sr-only select-all">{address}</span>
+		</div>
 	);
 }
 
 /**
  * The address as a column of fixed-width chunks. EVM (`0x` + 40 hex) lays out 6
  * chars × 7 rows at the larger font; everything else (Solana base58, etc.) uses
- * a narrower 4-char grid at a smaller font. The leading anchor (6 for EVM, else
- * 4) and trailing 4 chars are bold; the middle is faded.
+ * a narrower 4-char grid at a smaller font.
  */
 function AddressColumn({ address }: { address: string }) {
 	const isEvm = address.startsWith("0x");
@@ -80,7 +138,7 @@ function AddressColumn({ address }: { address: string }) {
 	return (
 		<div
 			className={cn(
-				"flex min-w-0 flex-col font-mono tracking-wide tabular-nums",
+				"flex min-w-0 select-text flex-col font-sans tracking-wide tabular-nums",
 				fontClass,
 			)}
 		>

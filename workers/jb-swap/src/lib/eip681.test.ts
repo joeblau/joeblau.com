@@ -353,4 +353,14 @@ describe("buildPaymentPayload", () => {
 		const req: PaymentRequest = { address: "not-an-address" };
 		expect(buildPaymentPayload(req)).toBe("not-an-address");
 	});
+
+	test("returns the bare address when tokenAddress is not a valid EVM address", () => {
+		const req: PaymentRequest = {
+			address: EVM_ADDR,
+			chainId: 1,
+			tokenAddress: SOLANA_ADDR,
+			vmType: "evm",
+		};
+		expect(buildPaymentPayload(req)).toBe(EVM_ADDR);
+	});
 });

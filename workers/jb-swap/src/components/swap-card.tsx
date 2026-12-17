@@ -1,278 +1,645 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { ArrowUpDown, RotateCcw } from "lucide-react";
-import { useEffect, useEffectEvent, useState } from "react";
+import {
+	lazy,
+	Suspense,
+	useCallback,
+	useEffect,
+	useEffectEvent,
+	useMemo,
+	useState,
+} from "react";
 
-import { AppleBorderGradient } from "@/components/apple-border-gradient";
-import { AppMenu, type Denomination, DENOMINATION_KEY } from "@/components/app-menu";
+import { AppMenu } from "@/components/app-menu";
 import { HapticButton } from "@/components/haptic-button";
+import { ArrowUpDownIcon, RotateCcwIcon } from "@/components/icons";
 import { MobileKeypad } from "@/components/keypad";
-import { SlippageDrawer } from "@/components/slippage-drawer";
 import type { OrderType } from "@/components/settings-panels";
 import {
 	sanitizeAmount,
-	trim,
+	trimTruncate,
 	trimUsd,
 	unitsToMode,
 } from "@/components/swap-field";
 import { SwapFrom } from "@/components/swap-from";
 import { SwapTo } from "@/components/swap-to";
-import { price, type TokenRow } from "@/components/token-drawer";
-import { buildPaymentPayload } from "@/lib/eip681";
 import { useTranslations } from "@/i18n/locale-provider";
-import { usePersistentState } from "@/lib/use-persistent-state";
-import type { QuoteRequest } from "@/lib/relay";
+import {
+	type Denomination,
+	DENOMINATION_KEY,
+	isDenomination,
+} from "@/lib/denomination";
+import { isValidAddressForVm } from "@/lib/evm-address";
+import {
+	getDeadAddress,
+	MAX_SLIPPAGE_FRACTION,
+	quoteKind,
+} from "@/lib/relay/constants";
+import { getTokenPrice } from "@/lib/relay/currencies";
+import type { QuoteRequest } from "@/lib/relay/quote";
+import type { RelayVmType } from "@/lib/relay/types";
+import { toast } from "@/lib/toast";
+import { price, tokenKey, type TokenRow } from "@/lib/token-row";
 import { useExecuteSwap } from "@/lib/use-execute-swap";
+import { invalidateHeldTokens, useHeldTokens } from "@/lib/use-held-tokens";
+import { usePersistentState } from "@/lib/use-persistent-state";
 import { PREVIEW_USER, useSwapQuote } from "@/lib/use-swap-quote";
 import { useWallet } from "@/lib/use-wallet";
 import { cn } from "@/lib/utils";
 
+const LazySlippageDrawer = lazy(() =>
+	import("@/components/slippage-drawer").then((m) => ({
+		default: m.SlippageDrawer,
+	})),
+);
+
+const LazyAppleBorderGradient = lazy(() =>
+	import("@/components/apple-border-gradient").then((m) => ({
+		default: m.AppleBorderGradient,
+	})),
+);
+
+const NATIVE_ZERO = "0x0000000000000000000000000000000000000000";
+const MAX_AMOUNT_LENGTH = 24;
+
+/** Conservative native gas reserve kept back on "Max" so origin gas can be paid. */
+function nativeGasReserve(chainId: number): number {
+	return chainId === 1 ? 0.002 : 0.0001;
+}
+
 /** Map the persisted denomination setting to an amount-input display mode. */
 const modeForDenomination = (d: Denomination) => (d === "usd" ? "usd" : "token");
 
-/** Same asset + chain → send; different asset, same chain → swap; different asset + chain → bridge. */
+/** Canonical pair classification shared with `quoteKind` (never diverges by symbol). */
 function getActionLabel(from: TokenRow | null, to: TokenRow | null) {
-	if (!from || !to) return "send";
-	const differentAsset = from.symbol !== to.symbol;
-	const sameChain = from.chainId === to.chainId;
-	if (differentAsset && sameChain) return "swap";
-	if (differentAsset && !sameChain) return "bridge";
-	return "send";
+	if (!from || !to) return "send" as const;
+	return quoteKind(
+		from.chainId,
+		from.address,
+		to.chainId,
+		to.address,
+		from.vmType,
+		to.vmType,
+	);
 }
 
-/** Rough fee for the preview "to" amount only, before a live quote resolves.
- * The displayed fee is the real `quote.fees.totalUsd`. */
-const FEE_USD = 0.25;
+function sameAddress(
+	a: string,
+	b: string,
+	vmType: RelayVmType = "evm",
+): boolean {
+	if (vmType === "evm") return a.trim().toLowerCase() === b.trim().toLowerCase();
+	return a.trim() === b.trim();
+}
 
-/** Placeholder receive address shown before a wallet is connected (a well-known example address). */
-const PREVIEW_ADDRESS = "0x71C7656EC7ab88b098defB751B7401B5f6d8976F";
+/**
+ * Parse a clipboard paste into a plain ASCII decimal string without inflating
+ * European comma-decimal inputs (`"1,5"` -> `"1.5"`, `"0,05"` -> `"0.05"`),
+ * while still stripping valid thousands grouping (`"1,234.56"` -> `"1234.56"`).
+ */
+function parsePastedDecimal(raw: string): string | null {
+	const trimmed = raw.trim().replace(/\s+/g, "");
+	if (!trimmed) return null;
+	// Standard US/grouped format: e.g. "1,234", "1,234,567.89"
+	if (/^\d{1,3}(?:,\d{3})+(?:\.\d*)?$/.test(trimmed)) {
+		return trimmed.replace(/,/g, "");
+	}
+	// European comma-decimal without dot: e.g. "1,5", "0,05", "12,3456"
+	if (/^\d*,\d+$/.test(trimmed)) {
+		return trimmed.replace(",", ".");
+	}
+	// European dot-thousands + comma-decimal: e.g. "1.234,56"
+	if (/^\d{1,3}(?:\.\d{3})+,\d+$/.test(trimmed)) {
+		return trimmed.replace(/\./g, "").replace(",", ".");
+	}
+	// Plain ASCII decimal: e.g. "123", "0.5", ".25"
+	if (/^\d*\.?\d*$/.test(trimmed) && /\d/.test(trimmed)) {
+		return trimmed;
+	}
+	return null;
+}
+
+/** Truncate a decimal string to at most `maxDecimals` fractional digits without rounding up. */
+function truncateDecimalString(raw: string, maxDecimals: number): string {
+	const clean = sanitizeAmount(raw);
+	const dot = clean.indexOf(".");
+	if (dot === -1) return clean;
+	const whole = clean.slice(0, dot);
+	const frac = clean.slice(dot + 1, dot + 1 + Math.max(0, maxDecimals)).replace(/0+$/, "");
+	return frac ? `${whole}.${frac}` : whole || "0";
+}
+
+function previewAddressForVm(vmType: RelayVmType = "evm"): string {
+	try {
+		return getDeadAddress(vmType);
+	} catch {
+		return PREVIEW_USER;
+	}
+}
+
+/** Fetch a live unit price for a selected catalog/unpriced token so USD mode works out of the box. */
+function useLiveTokenPrice(token: TokenRow | null): number {
+	const embeddedPrice = token ? price(token) : 0;
+	const tokenId = token ? tokenKey(token) : null;
+	const [fetched, setFetched] = useState<{ key: string | null; price: number }>({
+		key: null,
+		price: 0,
+	});
+
+	useEffect(() => {
+		if (!token || !tokenId || embeddedPrice > 0) return;
+		const controller = new AbortController();
+		getTokenPrice(token.chainId, token.address, fetch, {
+			signal: controller.signal,
+		})
+			.then((p) => {
+				if (!controller.signal.aborted && p > 0) {
+					setFetched({ key: tokenId, price: p });
+				}
+			})
+			.catch(() => {
+				// Keep 0 on price fetch failure.
+			});
+		return () => controller.abort();
+	}, [token, tokenId, embeddedPrice]);
+
+	if (embeddedPrice > 0) return embeddedPrice;
+	return fetched.key === tokenId ? fetched.price : 0;
+}
+
+/** Rough fee for the preview "to" amount only, before a live quote resolves. */
+const FEE_USD = 0.25;
 
 export function SwapCard() {
 	const t = useTranslations();
-	// Default amount denomination, set in the menu and persisted. It seeds the
-	// input modes below and is the single source of truth shared with AppMenu.
 	const [denomination, setDenomination] = usePersistentState<Denomination>(
 		DENOMINATION_KEY,
 		"usd",
+		isDenomination,
 	);
 	const defaultMode = modeForDenomination(denomination);
 
 	const [fromAmount, setFromAmount] = useState("0");
 	const [fromToken, setFromToken] = useState<TokenRow | null>(null);
 	const [toToken, setToToken] = useState<TokenRow | null>(null);
+	const [recipientInput, setRecipientInput] = useState("");
 	const [fromOverride, setFromMode] = useState<"token" | "usd" | null>(null);
 	const [toOverride, setToMode] = useState<"token" | "usd" | null>(null);
 	const fromMode = fromOverride ?? defaultMode;
 	const toMode = toOverride ?? defaultMode;
-	const [slippage, setSlippage] = useState(0.005);
-	const [slippageOpen, setSlippageOpen] = useState(false);
+
+	const [slippage, setSlippageState] = useState(0.005);
+	const setSlippage = useCallback((next: number) => {
+		if (!Number.isFinite(next) || next < 0) {
+			setSlippageState(0);
+			return;
+		}
+		setSlippageState(Math.min(next, MAX_SLIPPAGE_FRACTION));
+	}, []);
+
 	const [orderType, setOrderType] = useState<OrderType>("market");
+	const [fromOpen, setFromOpen] = useState(false);
+	const [toOpen, setToOpen] = useState(false);
+	const [menuOpen, setMenuOpen] = useState(false);
+	const [slippageOpen, setSlippageOpen] = useState(false);
+	const [everSlippageOpen, setEverSlippageOpen] = useState(false);
+	const handleSlippageOpenChange = useCallback((next: boolean) => {
+		if (next) setEverSlippageOpen(true);
+		setSlippageOpen(next);
+	}, []);
+
 	// Real wallet connection via Privy (external EVM/SVM wallets only).
-	const { connected, address, connect, disconnect } = useWallet();
+	const {
+		connected,
+		address,
+		evmAddress,
+		addressForVm,
+		connect,
+		disconnect,
+	} = useWallet();
+	const { tokens: heldTokens, loading: heldLoading } = useHeldTokens(true);
+
 	const [genAddress, setGenAddress] = useState(false);
-	// Generate-address mode swaps the "from" amount ($0 + units) for a receive
-	// view (QR + vertical address) and removes the "to" amount block entirely.
-	// SwapFrom / SwapTo each animate their own measured height to fit content.
 	const [submitting, setSubmitting] = useState(false);
-	const action = getActionLabel(fromToken, toToken);
-	const canFlip = fromToken !== null && toToken !== null;
+	const exec = useExecuteSwap();
 
-	// Quote is always driven by the FROM token units, regardless of display mode.
-	const fromPrice = fromToken ? price(fromToken) : 0;
-	const fromInput = Number(fromAmount) || 0;
+	// Mutually exclusive From / To drawer setters so ⌘F and ⌘K never stack drawers.
+	const handleFromOpenChange = useCallback((next: boolean) => {
+		setFromOpen(next);
+		if (next) setToOpen(false);
+	}, []);
+	const handleToOpenChange = useCallback((next: boolean) => {
+		setToOpen(next);
+		if (next) setFromOpen(false);
+	}, []);
+
+	// Exit generate-address mode automatically once a wallet connects so the user
+	// is never trapped after ConnectWalletControl unmounts.
+	const [prevConnected, setPrevConnected] = useState(connected);
+	if (connected !== prevConnected) {
+		setPrevConnected(connected);
+		if (connected && genAddress) {
+			setGenAddress(false);
+		}
+	}
+
+	// Reconcile `fromToken` against wallet changes / live `heldTokens` so stale
+	// Wallet A balances never linger after disconnect, account switch, or Flip.
+	const heldByKey = useMemo(() => {
+		const map = new Map<string, TokenRow>();
+		if (heldTokens) {
+			for (const tok of heldTokens) map.set(tokenKey(tok), tok);
+		}
+		return map;
+	}, [heldTokens]);
+
+	const activeFromToken = useMemo<TokenRow | null>(() => {
+		if (!fromToken) return null;
+		if (!connected) {
+			return fromToken.amount === "0" && fromToken.usd === "$0"
+				? fromToken
+				: { ...fromToken, amount: "0", usd: "$0", priceUsd: undefined };
+		}
+		const live = heldByKey.get(tokenKey(fromToken));
+		if (live) return live;
+		// Connected, but token is not in this wallet's holdings: clear stale balance.
+		return fromToken.amount === "0" && fromToken.usd === "$0"
+			? fromToken
+			: { ...fromToken, amount: "0", usd: "$0", priceUsd: undefined };
+	}, [fromToken, connected, heldByKey]);
+
+	const liveFromPrice = useLiveTokenPrice(activeFromToken);
+	const liveToPrice = useLiveTokenPrice(toToken);
+
+	const action = getActionLabel(activeFromToken, toToken);
+	const isSend = action === "send";
+	const canFlip =
+		activeFromToken !== null && toToken !== null && !submitting && !genAddress;
+
+	const fromPrice = liveFromPrice;
+	const fromInputRaw = Number(fromAmount);
+	const fromInput =
+		Number.isFinite(fromInputRaw) && fromInputRaw > 0 ? fromInputRaw : 0;
 	const fromUnits =
-		fromMode === "token" ? fromInput : fromPrice > 0 ? fromInput / fromPrice : 0;
-	const fromUsd = fromUnits * fromPrice;
+		fromMode === "token"
+			? fromInput
+			: fromPrice > 0
+				? fromInput / fromPrice
+				: 0;
 
-	// Generate-address receive view: the address (the connected wallet, or a
-	// placeholder before connect) and an asset-formatted EIP-681 QR payload for
-	// the selected FROM token so a scanning wallet pre-fills the right asset.
-	const receiveAddress = address ?? PREVIEW_ADDRESS;
-	const receivePayload = fromToken
-		? buildPaymentPayload({
-				address: receiveAddress,
-				chainId: fromToken.chainId,
-				tokenAddress: fromToken.address,
-				decimals: fromToken.decimals,
-				vmType: fromToken.vmType,
-			})
-		: receiveAddress;
+	const fromDecimals = activeFromToken?.decimals ?? 8;
+	const maxTokenDecimals = Math.min(8, fromDecimals);
 
-	// Live Relay quote (debounced). Drives the real received amount + fees; while
-	// it loads or if it errors we fall back to a local price estimate so the UI
-	// stays responsive.
+	const fromBalance = activeFromToken
+		? Number(activeFromToken.amount) || 0
+		: 0;
+	const insufficient = fromBalance > 0 && fromUnits > fromBalance;
+
+	// Compute the exact plain decimal string sent to Relay without ever rounding
+	// half-up above `fromBalance` or emitting scientific notation.
+	const quoteAmountString = useMemo(() => {
+		if (!activeFromToken || fromUnits <= 0) return "0";
+		if (fromMode === "token") {
+			return truncateDecimalString(fromAmount, maxTokenDecimals);
+		}
+		const capped =
+			fromBalance > 0 ? Math.min(fromUnits, fromBalance) : fromUnits;
+		return trimTruncate(capped, maxTokenDecimals);
+	}, [
+		activeFromToken,
+		fromUnits,
+		fromMode,
+		fromAmount,
+		maxTokenDecimals,
+		fromBalance,
+	]);
+
+	// Resolve origin user and destination recipient per chain VM family.
+	const originVm: RelayVmType = activeFromToken?.vmType ?? "evm";
+	const destVm: RelayVmType = toToken?.vmType ?? "evm";
+	const effectiveUser = connected
+		? addressForVm(originVm)
+		: previewAddressForVm(originVm);
+
+	const trimmedRecipient = recipientInput.trim();
+	const recipientInvalid =
+		trimmedRecipient.length > 0 &&
+		toToken !== null &&
+		!isValidAddressForVm(trimmedRecipient, destVm);
+
+	const effectiveRecipient = useMemo(() => {
+		if (trimmedRecipient.length > 0) {
+			return recipientInvalid ? null : trimmedRecipient;
+		}
+		if (connected) return addressForVm(destVm);
+		return previewAddressForVm(destVm);
+	}, [trimmedRecipient, recipientInvalid, connected, addressForVm, destVm]);
+
+	const isSelfSend =
+		isSend &&
+		(!effectiveRecipient ||
+			(effectiveUser !== null &&
+				sameAddress(effectiveRecipient, effectiveUser, originVm)));
+
+	const unsupportedSource = connected && activeFromToken !== null && originVm !== "evm";
+
+	// Receive-QR address: strictly user-owned & VM-matched (never a hardcoded
+	// placeholder address that could trick users into sending real funds away).
+	const receiveAddress = connected ? addressForVm(originVm) : null;
+	const receiveEmptyMessage = !connected
+		? t("wallet.connectToReceive")
+		: activeFromToken
+			? t("wallet.vmMismatchReceive", { chain: activeFromToken.chain })
+			: t("wallet.connectToReceive");
+
+	// Live Relay quote (debounced + auto-refreshed, paused during execution).
 	const quoteRequest: QuoteRequest | null =
-		fromToken && toToken && fromUnits > 0
+		!genAddress &&
+		!isSelfSend &&
+		!recipientInvalid &&
+		!unsupportedSource &&
+		orderType === "market" &&
+		activeFromToken &&
+		toToken &&
+		effectiveUser &&
+		effectiveRecipient &&
+		Number(quoteAmountString) > 0
 			? {
-					user: address ?? PREVIEW_USER,
-					originChainId: fromToken.chainId,
-					originCurrency: fromToken.address,
-					originDecimals: fromToken.decimals,
+					user: effectiveUser,
+					recipient: effectiveRecipient,
+					originChainId: activeFromToken.chainId,
+					originCurrency: activeFromToken.address,
+					originDecimals: activeFromToken.decimals,
+					originVmType: activeFromToken.vmType,
 					destinationChainId: toToken.chainId,
 					destinationCurrency: toToken.address,
 					destinationDecimals: toToken.decimals,
-					amount: trim(fromUnits),
+					destinationVmType: toToken.vmType,
+					amount: quoteAmountString,
 					tradeType: "EXACT_INPUT",
+					slippageTolerance: slippage,
 				}
 			: null;
-	const { quote, loading: quoteLoading } = useSwapQuote(quoteRequest);
 
-	const toPrice = toToken ? price(toToken) : 0;
+	const {
+		quote,
+		loading: quoteLoading,
+		error: quoteError,
+	} = useSwapQuote(quoteRequest, 400, 15000, { paused: submitting });
+
+	const fromUsd =
+		fromPrice > 0
+			? fromUnits * fromPrice
+			: quote
+				? quote.in.usd
+				: 0;
+
 	const estimateToUsd =
-		fromToken && toToken ? Math.max(0, fromUsd - FEE_USD) * (1 - slippage) : 0;
-	const estimateToAmount = toToken && toPrice > 0 ? estimateToUsd / toPrice : 0;
-	// A "send" (same asset + same chain) is just a transfer: Relay won't quote it
-	// (sender == recipient) and the catalog "to" token carries no price, so the
-	// received side is simply the input amount.
-	const isSend =
-		fromToken !== null &&
-		toToken !== null &&
-		fromToken.chainId === toToken.chainId &&
-		fromToken.address.toLowerCase() === toToken.address.toLowerCase();
-	const toUsd = isSend ? fromUsd : quote ? quote.out.usd : estimateToUsd;
-	const toAmount = isSend
+		activeFromToken && toToken
+			? Math.max(0, fromUsd - FEE_USD) * Math.max(0, 1 - slippage)
+			: 0;
+	const estimateToAmount =
+		toToken && liveToPrice > 0 ? estimateToUsd / liveToPrice : 0;
+
+	const parsedQuoteOut = quote ? Number(quote.out.amount) : Number.NaN;
+	const safeQuoteOut = Number.isFinite(parsedQuoteOut) ? parsedQuoteOut : 0;
+
+	const toUsd = isSelfSend ? fromUsd : quote ? quote.out.usd : estimateToUsd;
+	const toAmount = isSelfSend
 		? fromUnits
 		: quote
-			? Number(quote.out.amount)
+			? safeQuoteOut
 			: estimateToAmount;
-	// Real, live total fee (gas + relayer + app) from the quote. null until a
-	// quote resolves; a same-chain send isn't quoted so it carries no Relay fee.
-	const feeUsd = isSend ? null : quote ? quote.fees.totalUsd : null;
 
-	// Requirements to enable the action: both tokens chosen, a positive amount,
-	// and enough from-balance to cover it. Otherwise disable and show the reason.
-	const fromBalance = fromToken ? Number(fromToken.amount) || 0 : 0;
-	// Only gate on balance when it's actually known (>0). Catalog tokens have no
-	// balance until wallet holdings are fetched, so don't block the swap on them.
-	const insufficient = fromBalance > 0 && fromUnits > fromBalance;
+	const displayFees = isSelfSend ? null : quote ? quote.fees : null;
+	const displayFeeUsd = displayFees ? displayFees.totalUsd : null;
+	const displayFeeLoading = isSelfSend ? false : quoteLoading;
+
+	const needsRecipient =
+		connected &&
+		activeFromToken !== null &&
+		toToken !== null &&
+		(isSelfSend || !effectiveRecipient);
+
 	const canSwap =
-		fromToken !== null && toToken !== null && fromUnits > 0 && !insufficient;
+		activeFromToken !== null &&
+		toToken !== null &&
+		fromUnits > 0 &&
+		Number(quoteAmountString) > 0 &&
+		!insufficient &&
+		!recipientInvalid &&
+		!needsRecipient &&
+		!unsupportedSource &&
+		orderType === "market" &&
+		(!connected || (quote !== null && !quoteLoading && !quoteError));
+
 	const actionLabel = genAddress
 		? t("swapCard.actionLabel.sendFromWallet")
-		: fromToken === null || toToken === null
+		: activeFromToken === null || toToken === null
 			? t("swapCard.actionLabel.selectToken")
-			: fromUnits <= 0
-				? t("swapCard.actionLabel.enterAmount")
-				: insufficient
-					? t("swapCard.actionLabel.insufficientBalance", {
-							symbol: fromToken.symbol,
-						})
-					: t(`swapCard.action.${action}`);
+			: unsupportedSource
+				? t("swapCard.actionLabel.unsupportedSource")
+				: orderType === "limit"
+					? t("swapCard.actionLabel.limitUnavailable")
+					: recipientInvalid
+						? t("swapCard.actionLabel.invalidRecipient")
+						: needsRecipient
+							? t("swapCard.actionLabel.enterRecipient")
+							: fromUnits <= 0 || Number(quoteAmountString) <= 0
+								? t("swapCard.actionLabel.enterAmount")
+								: insufficient
+									? t("swapCard.actionLabel.insufficientBalance", {
+											symbol: activeFromToken.symbol,
+										})
+									: connected && quoteLoading
+										? t("swapCard.actionLabel.quoting")
+										: connected && quoteError
+											? t("swapCard.actionLabel.quoteUnavailable")
+											: t(`swapCard.action.${action}`);
 
-	// Flip a field's denomination. For FROM, convert the editable string so the
-	// displayed value stays equal across the toggle.
 	const toggleFromMode = () => {
+		if (submitting) return;
 		if (fromMode === "token") {
-			setFromAmount(trimUsd(fromUsd));
+			if (fromUsd > 0 || fromUnits === 0) {
+				setFromAmount(trimUsd(fromUsd));
+			}
 			setFromMode("usd");
 		} else {
-			setFromAmount(trim(fromUnits));
+			if (fromUnits > 0 || fromInput === 0) {
+				setFromAmount(trimTruncate(fromUnits, maxTokenDecimals));
+			}
 			setFromMode("token");
 		}
 	};
-	const toggleToMode = () =>
+	const toggleToMode = () => {
+		if (submitting) return;
 		setToMode(toMode === "token" ? "usd" : "token");
+	};
 
-	// Max / Test report holdings in token units; fromAmount is denominated by
-	// fromMode, so convert before storing.
-	const setAmountFromUnits = (units: string) =>
-		setFromAmount(unitsToMode(units, fromMode, fromPrice));
+	const setAmountFromUnits = (units: string) => {
+		if (submitting) return;
+		if (fromMode === "usd" && fromPrice <= 0) {
+			setFromMode("token");
+			setFromAmount(truncateDecimalString(units, maxTokenDecimals));
+			return;
+		}
+		setFromAmount(
+			fromMode === "token"
+				? truncateDecimalString(units, maxTokenDecimals)
+				: unitsToMode(units, "usd", fromPrice),
+		);
+	};
 
-	// Changing the default denomination in the menu switches BOTH inputs at once.
-	// Convert the editable FROM amount so its displayed value stays equivalent.
+	const setMaxAmount = (token: TokenRow) => {
+		if (submitting) return;
+		const rawNum = Number(token.amount) || 0;
+		const isNative =
+			(token.vmType ?? "evm") === "evm" &&
+			token.address.toLowerCase() === NATIVE_ZERO;
+		let maxUnitsStr = token.amount;
+		if (isNative) {
+			const reserve = nativeGasReserve(token.chainId);
+			const spendable = Math.max(0, rawNum - reserve);
+			maxUnitsStr = trimTruncate(spendable, Math.min(8, token.decimals));
+		} else {
+			maxUnitsStr = truncateDecimalString(
+				token.amount,
+				Math.min(8, token.decimals),
+			);
+		}
+		const unitPrice = price(token) || liveFromPrice;
+		if (fromMode === "usd" && unitPrice <= 0) {
+			setFromMode("token");
+			setFromAmount(maxUnitsStr);
+			return;
+		}
+		setFromAmount(unitsToMode(maxUnitsStr, fromMode, unitPrice));
+	};
+
 	const handleDenominationChange = (next: Denomination) => {
 		setDenomination(next);
 		const mode = modeForDenomination(next);
 		if (mode !== fromMode) {
-			setFromAmount(mode === "usd" ? trimUsd(fromUsd) : trim(fromUnits));
+			if (mode === "usd" && fromUsd > 0) {
+				setFromAmount(trimUsd(fromUsd));
+			} else if (mode === "token" && fromUnits > 0) {
+				setFromAmount(trimTruncate(fromUnits, maxTokenDecimals));
+			}
 		}
 		setFromMode(null);
 		setToMode(null);
 	};
 
-	// Flip only swaps the chosen assets/chains; the entered amount stays put and
-	// the quote re-derives. No-op until both sides have a token.
 	const swapTokens = () => {
-		if (fromToken === null || toToken === null) return;
-		setFromToken(toToken);
-		setToToken(fromToken);
+		if (activeFromToken === null || toToken === null || submitting) return;
+		const nextFrom = heldByKey.get(tokenKey(toToken)) ?? toToken;
+		setFromToken(nextFrom);
+		setToToken(activeFromToken);
 	};
 
-	// Clear tokens, amount, and denomination back to the default state.
 	const resetForm = () => {
+		if (submitting) return;
 		setFromAmount("0");
 		setFromToken(null);
 		setToToken(null);
+		setRecipientInput("");
 		setFromMode(null);
 		setToMode(null);
+		setGenAddress(false);
+		exec.reset();
 	};
-	const isPristine =
-		fromToken === null && toToken === null && Number(fromAmount) === 0;
 
-	// Send/Swap/Bridge. With a live quote + connected wallet we execute the real
-	// transaction(s) via Relay; if no wallet is connected we open connect; if a
-	// quote hasn't resolved yet we fall back to the preview animation.
-	const exec = useExecuteSwap();
+	const isPristine =
+		activeFromToken === null &&
+		toToken === null &&
+		recipientInput.trim() === "" &&
+		Number(fromAmount) === 0 &&
+		!genAddress;
+
+	const handleDisconnect = () => {
+		if (submitting) {
+			exec.abort();
+			setSubmitting(false);
+		}
+		void disconnect();
+	};
+
 	const handleSubmit = () => {
 		if (submitting) return;
-		// Generate-address mode: the CTA is "Send from your wallet" — connecting
-		// is the action (no amount/quote gating).
 		if (genAddress) {
 			if (!connected) connect();
 			return;
 		}
-		if (!canSwap) return;
 		if (!connected) {
-			connect();
+			if (activeFromToken && toToken && fromUnits > 0) connect();
 			return;
 		}
-		if (quote) {
-			setSubmitting(true);
-			void exec.run(quote).then((success) => {
-				setSubmitting(false);
-				if (success) {
-					resetForm();
-					exec.reset();
-				}
-			});
+		if (!canSwap || !quote) {
+			if (quoteError) toast.error(quoteError);
 			return;
 		}
-		// Live quote hasn't resolved — play the preview effect and reset.
 		setSubmitting(true);
-		window.setTimeout(() => {
+		void exec.run(quote).then((res) => {
 			setSubmitting(false);
-			resetForm();
-		}, 3000);
+			if (res.ok) {
+				invalidateHeldTokens();
+				setFromAmount("0");
+				setFromToken(null);
+				setToToken(null);
+				setRecipientInput("");
+				setFromMode(null);
+				setToMode(null);
+				exec.reset();
+			} else if (res.error) {
+				toast.error(res.error);
+			}
+		});
 	};
 
-	// Dollars are capped at 2 decimals; token amounts keep full precision.
 	const exceedsDecimals = (s: string) => {
-		if (fromMode !== "usd") return false;
+		const limit = fromMode === "usd" ? 2 : maxTokenDecimals;
 		const dot = s.indexOf(".");
-		return dot !== -1 && s.length - dot - 1 > 2;
+		return dot !== -1 && s.length - dot - 1 > limit;
 	};
 
 	const handleKey = (key: string) => {
-		const current = fromAmount;
-		if (key === "back") {
-			setFromAmount(current.length <= 1 ? "0" : current.slice(0, -1));
-		} else if (key === ".") {
-			if (!current.includes(".")) setFromAmount(`${current}.`);
-		} else {
+		if (submitting || genAddress) return;
+		setFromAmount((current) => {
+			if (key === "back") {
+				return current.length <= 1 ? "0" : current.slice(0, -1);
+			}
+			if (key === ".") {
+				if (current.includes(".") || maxTokenDecimals === 0 && fromMode === "token") {
+					return current;
+				}
+				return `${current}.`;
+			}
 			const next = sanitizeAmount(current === "0" ? key : current + key);
-			if (exceedsDecimals(next)) return;
-			setFromAmount(next);
-		}
+			if (next.length > MAX_AMOUNT_LENGTH) return current;
+			if (exceedsDecimals(next)) return current;
+			return next;
+		});
 	};
 
-	const onPhysicalKey = useEffectEvent(handleKey);
-	const onPasteAmount = useEffectEvent((next: string) => {
-		setFromAmount(fromMode === "usd" ? trimUsd(Number(next) || 0) : next);
+	const anyModalOpen = fromOpen || toOpen || menuOpen || slippageOpen;
+	const onPhysicalKey = useEffectEvent((key: string) => {
+		if (anyModalOpen || genAddress || submitting) return;
+		if (document.getElementById("privy-dialog")) return;
+		handleKey(key);
+	});
+	const onPasteAmount = useEffectEvent((parsed: string) => {
+		if (anyModalOpen || genAddress || submitting) return;
+		if (document.getElementById("privy-dialog")) return;
+		const sanitized = sanitizeAmount(parsed).slice(0, MAX_AMOUNT_LENGTH);
+		const num = Number(sanitized);
+		if (!Number.isFinite(num)) return;
+		setFromAmount(
+			fromMode === "usd"
+				? trimUsd(num)
+				: truncateDecimalString(sanitized, maxTokenDecimals),
+		);
 	});
 
-	// The physical keyboard / paste drive the active amount unless another
-	// field (e.g. the drawer search) is focused.
 	useEffect(() => {
 		const inField = () => {
 			const el = document.activeElement;
@@ -288,7 +655,7 @@ export function SwapCard() {
 			if (/^[0-9]$/.test(e.key)) {
 				onPhysicalKey(e.key);
 				e.preventDefault();
-			} else if (e.key === ".") {
+			} else if (e.key === "." || e.key === ",") {
 				onPhysicalKey(".");
 				e.preventDefault();
 			} else if (e.key === "Backspace") {
@@ -298,11 +665,10 @@ export function SwapCard() {
 		};
 		const onPaste = (e: ClipboardEvent) => {
 			if (inField()) return;
-			const text = (e.clipboardData?.getData("text") ?? "")
-				.trim()
-				.replace(/,/g, "");
-			if (text !== "" && /^[0-9]*\.?[0-9]*$/.test(text)) {
-				onPasteAmount(sanitizeAmount(text));
+			const raw = e.clipboardData?.getData("text") ?? "";
+			const parsed = parsePastedDecimal(raw);
+			if (parsed !== null) {
+				onPasteAmount(parsed);
 				e.preventDefault();
 			}
 		};
@@ -315,46 +681,43 @@ export function SwapCard() {
 	}, []);
 
 	return (
-		<motion.div
-			className="w-full max-w-md"
-			initial={{ opacity: 0, y: 12 }}
-			animate={{ opacity: 1, y: 0 }}
-			transition={{ duration: 0.4, ease: "easeOut" }}
-		>
+		<div className="w-full max-w-md rounded-3xl bg-background shadow-[0_0_32px_16px_hsl(var(--background))] animate-swap-enter">
 			{/* You pay */}
 			<SwapFrom
-				token={fromToken}
+				token={activeFromToken}
 				onSelectToken={setFromToken}
 				amount={fromAmount}
 				onSetAmount={setAmountFromUnits}
+				onSetMax={setMaxAmount}
 				mode={fromMode}
 				onToggleMode={toggleFromMode}
 				usd={fromUsd}
 				units={fromUnits}
 				connected={connected}
+				hasEvmWallet={Boolean(evmAddress)}
+				heldTokens={heldTokens}
+				heldLoading={heldLoading}
 				walletAddress={address}
 				onConnect={connect}
-				onDisconnect={disconnect}
+				onDisconnect={handleDisconnect}
 				genAddress={genAddress}
 				onToggleGenAddress={() => {
 					const next = !genAddress;
 					setGenAddress(next);
-					// Deselecting generate-address while not connected: the address
-					// shown was only a placeholder, so revert the "from" field to its
-					// empty state instead of leaving a fake selected token.
 					if (!next && !connected) {
 						setFromToken(null);
 						setFromAmount("0");
 					}
 				}}
 				receiveAddress={receiveAddress}
-				receivePayload={receivePayload}
+				receiveEmptyMessage={receiveEmptyMessage}
+				pickerOpen={fromOpen}
+				onPickerOpenChange={handleFromOpenChange}
+				disabled={submitting}
 			/>
 
 			{/* Swap direction */}
 			<div className="relative z-10 mx-auto -my-3 flex w-fit">
-				{/* Filled disc behind the button — breaks the seam line and is sized
-				    to include what used to be the 2px ring (size-8 + 2px each side). */}
 				<span
 					aria-hidden
 					className="absolute left-1/2 top-1/2 size-9 -translate-x-1/2 -translate-y-1/2 rounded-full bg-background"
@@ -379,7 +742,7 @@ export function SwapCard() {
 					)}
 					aria-label={t("swapCard.swapDirection.ariaLabel")}
 				>
-					<ArrowUpDown className="size-4" />
+					<ArrowUpDownIcon className="size-4" />
 				</HapticButton>
 			</div>
 
@@ -387,19 +750,29 @@ export function SwapCard() {
 			<SwapTo
 				token={toToken}
 				onSelectToken={setToToken}
-				walletAddress={address}
+				walletAddress={connected ? addressForVm(destVm) : null}
+				recipientAddress={recipientInput}
+				onRecipientAddressChange={setRecipientInput}
+				recipientInvalid={recipientInvalid}
 				slippage={slippage}
-				fee={feeUsd}
-				feeLoading={quoteLoading}
-				onOpenSlippage={() => setSlippageOpen(true)}
+				fee={displayFeeUsd}
+				feeLoading={displayFeeLoading}
+				onOpenSlippage={() => handleSlippageOpenChange(true)}
 				amount={toAmount}
 				usd={toUsd}
 				mode={toMode}
 				onToggleMode={toggleToMode}
 				collapsed={genAddress}
+				pickerOpen={toOpen}
+				onPickerOpenChange={handleToOpenChange}
+				disabled={submitting}
 			/>
 
-			<MobileKeypad onKey={handleKey} />
+			<MobileKeypad
+				onKey={handleKey}
+				hidden={genAddress}
+				disabled={submitting || anyModalOpen}
+			/>
 
 			{/* Action button with the menu button to its left. */}
 			<div className="mt-2 flex items-center gap-2">
@@ -410,8 +783,11 @@ export function SwapCard() {
 					onOrderTypeChange={setOrderType}
 					slippage={slippage}
 					onSlippageChange={setSlippage}
-					fees={quote?.fees ?? null}
-					feeLoading={quoteLoading}
+					fees={displayFees}
+					feeLoading={displayFeeLoading}
+					open={menuOpen}
+					onOpenChange={setMenuOpen}
+					disabled={submitting}
 				/>
 				<HapticButton
 					wrapperClassName="grid flex-1"
@@ -429,18 +805,26 @@ export function SwapCard() {
 					aria-label={t("swapCard.reset.ariaLabel")}
 					className="flex size-12 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground transition-colors hover:bg-secondary/80 active:scale-95 disabled:cursor-not-allowed disabled:bg-secondary/40 disabled:text-muted-foreground disabled:hover:bg-secondary/40 disabled:active:scale-100"
 				>
-					<RotateCcw className="size-5" />
+					<RotateCcwIcon className="size-5" />
 				</HapticButton>
 			</div>
 
-			<SlippageDrawer
-				open={slippageOpen}
-				onOpenChange={setSlippageOpen}
-				value={slippage}
-				onChange={setSlippage}
-			/>
+			{(everSlippageOpen || slippageOpen) && (
+				<Suspense fallback={null}>
+					<LazySlippageDrawer
+						open={slippageOpen}
+						onOpenChange={handleSlippageOpenChange}
+						value={slippage}
+						onChange={setSlippage}
+					/>
+				</Suspense>
+			)}
 
-			<AppleBorderGradient preview={submitting} intensity="xl" />
-		</motion.div>
+			{submitting && (
+				<Suspense fallback={null}>
+					<LazyAppleBorderGradient preview={submitting} intensity="xl" />
+				</Suspense>
+			)}
+		</div>
 	);
 }

@@ -69,6 +69,21 @@ describe("relay token list", () => {
 		expect(svm.logo).toContain("assets.relay.link/icons/792703809");
 	});
 
+	test("preserves non-EVM vmTypes (bvm, tvm, tonvm, hypevm, lvm) without collapsing to evm", () => {
+		for (const vmType of ["bvm", "tvm", "tonvm", "hypevm", "lvm"] as const) {
+			const row = toTokenRow({
+				chainId: 999999,
+				address: "NativeCaseSensitiveAddr",
+				name: vmType.toUpperCase(),
+				symbol: vmType.toUpperCase(),
+				decimals: 8,
+				extensions: { vmType },
+			});
+			expect(row.vmType).toBe(vmType);
+			expect(row.address).toBe("NativeCaseSensitiveAddr");
+		}
+	});
+
 	test("uses the chain icon for a relative logo placeholder from Relay", () => {
 		const token = toTokenRow({
 			chainId: 143,
